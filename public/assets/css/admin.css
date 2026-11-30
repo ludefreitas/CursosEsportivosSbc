@@ -1224,6 +1224,31 @@
 .admin-weekday-schedules {
     min-width: 0;
 }
+.admin-weekly-location-group {
+    min-width: 0;
+    margin-top: 12px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.65);
+}
+.admin-weekly-location-toggle {
+    cursor: pointer;
+    list-style: none;
+}
+.admin-weekly-location-toggle::-webkit-details-marker { display: none; }
+.admin-weekly-location-toggle .admin-weekday-toggle-title {
+    min-width: 0;
+    font-size: 16px;
+    overflow-wrap: anywhere;
+}
+.admin-weekly-location-group[open] > summary .admin-weekday-toggle-icon { transform: rotate(90deg); }
+.admin-weekly-location-group > .table-wrap { margin-top: 12px; }
+.admin-weekly-location-toggle:focus-visible {
+    outline: 3px solid rgba(28, 126, 165, 0.28);
+    outline-offset: 4px;
+    border-radius: 8px;
+}
 .admin-daily-bookings-summary {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));

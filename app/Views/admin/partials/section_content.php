@@ -802,7 +802,18 @@ if (!isset($formatarStatusAgendamentoAdmin)) {
 
                 <div class="admin-weekly-schedule-groups" id="admin-weekly-schedule-list">
                     <?php foreach ($diasSemana as $dayValue => $dayLabel) { ?>
-                        <?php $daySchedules = $weeklySchedulesByDay[$dayValue] ?? []; ?>
+                        <?php
+                        $daySchedules = $weeklySchedulesByDay[$dayValue] ?? [];
+                        $dayLocations = [];
+                        foreach ($daySchedules as $schedule) {
+                            $locationId = (int) ($schedule['local_treino_id'] ?? 0);
+                            $locationName = trim((string) ($schedule['local_nome'] ?? '')) ?: 'Local não informado';
+                            $locationKey = $locationId > 0 ? 'id:' . $locationId : 'name:' . $locationName;
+                            if (!isset($dayLocations[$locationKey])) $dayLocations[$locationKey] = ['nome'=>$locationName, 'horarios'=>[]];
+                            $dayLocations[$locationKey]['horarios'][] = $schedule;
+                        }
+                        uasort($dayLocations, static fn (array $left, array $right): int => strnatcasecmp($left['nome'], $right['nome']));
+                        ?>
                         <section class="admin-weekday-group">
                             <button
                                 type="button"
@@ -822,10 +833,16 @@ if (!isset($formatarStatusAgendamentoAdmin)) {
                             <?php if (empty($daySchedules)) { ?>
                                 <p class="muted">Nenhum horário neste dia.</p>
                             <?php } else { ?>
+                                <?php foreach ($dayLocations as $locationGroup) { ?>
+                                <details class="admin-weekly-location-group">
+                                    <summary class="admin-weekday-head admin-weekly-location-toggle">
+                                        <span class="admin-weekday-toggle-title"><span class="admin-weekday-toggle-icon" aria-hidden="true">&#9656;</span><strong><?php echo e($locationGroup['nome']); ?></strong></span>
+                                        <span class="chip"><?php echo count($locationGroup['horarios']); ?> horário(s)</span>
+                                    </summary>
                                 <div class="table-wrap">
                                     <table class="data-table">
                                         <tbody>
-                                            <?php foreach ($daySchedules as $schedule) { ?>
+                                            <?php foreach ($locationGroup['horarios'] as $schedule) { ?>
                                                 <?php $scheduleTotalVacancies = (int) ($schedule['vagas_geral'] ?? 0) + (int) ($schedule['vagas_pcd'] ?? 0) + (int) ($schedule['vagas_plm'] ?? 0) + (int) ($schedule['vagas_pvs'] ?? 0); ?>
                                                 <tr data-weekly-schedule-row="1" data-weekly-schedule-id="<?php echo e((string) $schedule['id']); ?>">
                                                     <td>
@@ -894,6 +911,8 @@ if (!isset($formatarStatusAgendamentoAdmin)) {
                                         </tbody>
                                     </table>
                                 </div>
+                                </details>
+                                <?php } ?>
                             <?php } ?>
                             </div>
                         </section>

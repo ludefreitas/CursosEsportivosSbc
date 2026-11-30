@@ -2557,6 +2557,7 @@ class AdminService
             SELECT
                 hs.id,
                 hs.criado_por_conta_id,
+                hs.local_treino_id,
                 hs.professor_conta_id,
                 hs.tipo_horario,
                 hs.niveis_aceitos_json,
