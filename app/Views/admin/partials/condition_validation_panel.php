@@ -57,6 +57,7 @@ $buildWhatsappLink = static function (?string $phone): ?string {
     </form>
     <p class="muted" role="status" aria-live="polite" data-condition-validation-loading></p>
     <div data-condition-validation-results>
+    <p class="muted" role="status" aria-live="polite" data-condition-validation-count><?php echo count($conditionValidationRows); ?> <?php echo count($conditionValidationRows) === 1 ? 'condição apresentada na lista.' : 'condições apresentadas na lista.'; ?></p>
     <?php if ($conditionValidationRows !== []) { ?>
         <div class="admin-inline-links top-gap">
             <label class="checkbox-chip">
