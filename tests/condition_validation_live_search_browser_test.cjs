@@ -52,6 +52,8 @@ const panel = execFileSync('php', ['-r',
                 abrirPopup() { throw new Error('Erro ao atualizar os filtros'); },
                 extrairMensagemErroAjax() { return { mensagem: 'Falha' }; }
             } };
+            // O carregamento de contagens é verificado em validation_notifications_browser_test.cjs.
+            function loadValidationNotificationCounts() {}
             (function ($) { ${source.slice(start, end)} })(jQuery);
         ` });
         assert.equal(requests.length, 0, 'A abertura não deve buscar todos os registros.');

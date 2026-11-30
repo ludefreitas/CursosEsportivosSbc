@@ -99,6 +99,7 @@ $buildWhatsappLink = static function (?string $phone): ?string {
                         <td class="responsive-table-full-cell" data-responsive-full-cell>
                             <div class="admin-validation-details">
                                 <span>Nome: <strong><?php echo e((string) ($row['nome_completo'] ?? '')); ?></strong></span>
+                                <span><?php $validationNotificationType = 'condicao'; require __DIR__ . '/validation_notifications_link.php'; ?></span>
                                 <strong><?php echo e(!empty($professorView) ? format_cpf_professor((string) ($row['cpf'] ?? '')) : format_cpf((string) ($row['cpf'] ?? ''))); ?></strong>
                                 <span>Responsável: <strong><?php echo e((string) (($row['nome_responsavel'] ?? '') !== '' ? $row['nome_responsavel'] : '-')); ?></strong></span>
                                 <span>Idade: <strong><?php echo $age !== null ? e((string) $age . ' anos') : '-'; ?></strong></span>

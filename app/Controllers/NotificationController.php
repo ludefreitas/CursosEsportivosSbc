@@ -83,6 +83,33 @@ class NotificationController extends Controller
         }
     }
 
+    public function validationCounts(): void
+    {
+        try {
+            $account = $this->authenticatedAccount();
+            $records = json_decode((string) ($_GET['registros'] ?? ''), true);
+            if (!is_array($records) || !array_is_list($records)) throw new \RuntimeException('Solicitações inválidas.');
+            $counts = $this->service->validationNotificationCounts((int) $account['conta_id'], (array) $account['roles'], $records);
+            $this->jsonResponse(['success'=>true, 'counts'=>$counts]);
+        } catch (\Throwable $e) {
+            $this->jsonResponse(['success'=>false, 'message'=>$e->getMessage()], Auth::check() ? 422 : 401);
+        }
+    }
+
+    public function historyPage(): void
+    {
+        if (!Auth::check()) redirect_to_login_modal('/notificacoes/historico?pessoa_id=' . (int) ($_GET['pessoa_id'] ?? 0));
+        try {
+            $account = $this->authenticatedAccount();
+            $personId = max(0, (int) ($_GET['pessoa_id'] ?? 0));
+            if ($personId <= 0) throw new \RuntimeException('Selecione um usuário para consultar suas notificações.');
+            $history = $this->service->sentHistory((int) $account['conta_id'], (array) $account['roles'], ['pessoa_id'=>$personId,'pagina'=>$_GET['pagina'] ?? 1]);
+            $this->view('notifications/history', ['title'=>'Notificações enviadas do usuário', 'history'=>$history, 'personId'=>$personId]);
+        } catch (\Throwable $e) {
+            $this->jsonResponse(['success'=>false,'message'=>$e->getMessage()],403);
+        }
+    }
+
     private function assertMutationAccess(array $account): void
     {
         if (\App\Services\InternPermissionService::isRestricted($account['roles'] ?? [])) {

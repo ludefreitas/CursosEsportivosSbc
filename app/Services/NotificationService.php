@@ -265,6 +265,21 @@ class NotificationService
             $where[] = "CONCAT_WS(' ', n.assunto, n.mensagem, autor.nome_completo, COALESCE((SELECT GROUP_CONCAT(busca_p.nome_completo SEPARATOR ' ') FROM notificacoes_destinatarios busca_nd INNER JOIN pessoas busca_p ON busca_p.id=busca_nd.pessoa_id WHERE busca_nd.notificacao_id=n.id), '')) LIKE :busca";
             $params[':busca'] = '%' . $search . '%';
         }
+        $personId = max(0, (int) ($input['pessoa_id'] ?? 0));
+        if ($personId > 0) {
+            $where[] = 'EXISTS (SELECT 1 FROM notificacoes_destinatarios pessoa_nd WHERE pessoa_nd.notificacao_id=n.id AND pessoa_nd.pessoa_id=:pessoa_filtro)';
+            $params[':pessoa_filtro'] = $personId;
+        }
+        if ((int) ($input['atestado_id'] ?? 0) > 0) {
+            $where[] = 'n.atestado_id=:atestado_filtro';
+            $params[':atestado_filtro'] = (int) $input['atestado_id'];
+        }
+        $condition = trim((string) ($input['condicao_slug'] ?? ''));
+        if ($condition !== '') {
+            if (!in_array($condition, ['pcd', 'plm', 'pvs'], true)) throw new RuntimeException('Condição inválida.');
+            $where[] = 'n.condicao_slug=:condicao_filtro';
+            $params[':condicao_filtro'] = $condition;
+        }
         $whereSql = $where === [] ? '' : ' WHERE ' . implode(' AND ', $where);
         $fromSql = ' FROM notificacoes n INNER JOIN contas ac ON ac.id=n.autor_conta_id INNER JOIN pessoas autor ON autor.cpf=ac.cpf';
         $pdo = Database::connection();
@@ -280,12 +295,63 @@ class NotificationService
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
         foreach ($rows as &$row) $row['alunos'] = array_values(array_filter(explode('||', (string) ($row['alunos'] ?? ''))));
         unset($row);
+        if ($personId > 0 && $rows !== []) {
+            $ids = array_column($rows, 'id');
+            $deliveries = $pdo->prepare('SELECT nd.notificacao_id, nd.created_at, nd.visualizada_em, nd.arquivada_em, p.nome_completo AS destinatario_nome
+                FROM notificacoes_destinatarios nd LEFT JOIN contas c ON c.id=nd.destinatario_conta_id
+                LEFT JOIN pessoas p ON p.cpf=c.cpf
+                WHERE nd.notificacao_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ') AND nd.pessoa_id=? ORDER BY nd.id');
+            $deliveries->execute(array_merge($ids, [$personId]));
+            $byNotification = [];
+            foreach ($deliveries->fetchAll(PDO::FETCH_ASSOC) as $delivery) $byNotification[(int) $delivery['notificacao_id']][] = $delivery;
+            foreach ($rows as &$row) $row['entregas'] = $byNotification[(int) $row['id']] ?? [];
+            unset($row);
+        }
         $authors = [];
         if ($isAdmin) {
             $authorStmt = $pdo->query('SELECT DISTINCT n.autor_conta_id AS id, p.nome_completo AS nome FROM notificacoes n INNER JOIN contas c ON c.id=n.autor_conta_id INNER JOIN pessoas p ON p.cpf=c.cpf ORDER BY p.nome_completo');
             $authors = $authorStmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
         }
         return ['items' => $rows, 'pagination' => ['pagina' => $page, 'paginas' => $pages, 'total' => $total, 'por_pagina' => $perPage], 'authors' => $authors, 'is_admin' => $isAdmin];
+    }
+
+    public function validationNotificationCounts(int $actorAccountId, array $roles, array $records): array
+    {
+        $this->assertStaff($roles);
+        if (count($records) > 100) throw new RuntimeException('Consulte até 100 solicitações por vez.');
+        $clauses = $params = $counts = [];
+        foreach (array_values($records) as $i => $record) {
+            if (!is_array($record)) throw new RuntimeException('Solicitação inválida.');
+            $type = (string) ($record['tipo'] ?? '');
+            $personId = (int) ($record['pessoa_id'] ?? 0);
+            $reference = $type === 'atestado' ? (int) ($record['atestado_id'] ?? 0) : (string) ($record['condicao_slug'] ?? '');
+            if ($personId <= 0 || !in_array($type, ['atestado', 'condicao'], true)
+                || ($type === 'atestado' ? $reference <= 0 : !in_array($reference, ['pcd', 'plm', 'pvs'], true))) {
+                throw new RuntimeException('Solicitação inválida.');
+            }
+            $counts[$type . ':' . $personId . ':' . $reference] = 0;
+            $column = $type === 'atestado' ? 'atestado_id' : 'condicao_slug';
+            $clauses[] = "(n.tipo=:tipo$i AND nd.pessoa_id=:pessoa$i AND n.$column=:referencia$i)";
+            $params[":tipo$i"] = $type;
+            $params[":pessoa$i"] = $personId;
+            $params[":referencia$i"] = $reference;
+        }
+        if (!$clauses) return [];
+        $author = '';
+        if (!$this->isAdmin($roles)) {
+            $author = ' AND n.autor_conta_id=:autor';
+            $params[':autor'] = $actorAccountId;
+        }
+        $stmt = Database::connection()->prepare('SELECT n.tipo, nd.pessoa_id, n.atestado_id, n.condicao_slug, COUNT(DISTINCT n.id) AS total
+            FROM notificacoes n INNER JOIN notificacoes_destinatarios nd ON nd.notificacao_id=n.id
+            WHERE (' . implode(' OR ', $clauses) . ')' . $author . '
+            GROUP BY n.tipo, nd.pessoa_id, n.atestado_id, n.condicao_slug');
+        $stmt->execute($params);
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $key = $row['tipo'] . ':' . $row['pessoa_id'] . ':' . ($row['tipo'] === 'atestado' ? $row['atestado_id'] : $row['condicao_slug']);
+            $counts[$key] = (int) $row['total'];
+        }
+        return $counts;
     }
 
     private function prepareClassBatch(int $actorAccountId, array $roles, int $classId): array

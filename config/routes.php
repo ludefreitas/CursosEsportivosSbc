@@ -79,6 +79,8 @@ return [
     ['POST', '/notificacoes/ler', [NotificationController::class, 'read']],
     ['POST', '/notificacoes/excluir', [NotificationController::class, 'archive']],
     ['GET', '/notificacoes/enviadas', [NotificationController::class, 'sent']],
+    ['GET', '/notificacoes/validacoes/quantidades', [NotificationController::class, 'validationCounts']],
+    ['GET', '/notificacoes/historico', [NotificationController::class, 'historyPage']],
     ['GET', '/notificacoes/preparar', [NotificationController::class, 'prepare']],
     ['POST', '/notificacoes/enviar', [NotificationController::class, 'send']],
     ['GET', '/rematriculas/inicial', [RematriculationController::class, 'initial']],

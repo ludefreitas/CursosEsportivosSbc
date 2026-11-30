@@ -146,7 +146,7 @@
     }
 
     function refreshValidationSelection($panel) {
-        const $rows = $panel.find('[data-validation-notify-row]');
+        const $rows = $panel.find('[data-validation-notify-row]:enabled');
         const count = $rows.filter(':checked').length;
         $panel.find('[data-validation-notify-all]').prop({
             checked: count > 0 && count === $rows.length,
@@ -159,7 +159,7 @@
     $(document).on('change', '[data-validation-notify-all], [data-validation-notify-row]', function () {
         const $panel = $(this).closest('article');
         if ($(this).is('[data-validation-notify-all]')) {
-            $panel.find('[data-validation-notify-row]').prop('checked', this.checked);
+            $panel.find('[data-validation-notify-row]:enabled').prop('checked', this.checked);
         }
         refreshValidationSelection($panel);
     });
@@ -167,7 +167,7 @@
     $(document).on('click', '[data-validation-notify]', function () {
         if (internRestricted()) return;
         const $panel = $(this).closest('article');
-        const $selected = $panel.find('[data-validation-notify-row]:checked');
+        const $selected = $panel.find('[data-validation-notify-row]:enabled:checked');
         if (!$selected.length) return;
 
         const type = $(this).attr('data-validation-notify');
@@ -293,6 +293,7 @@
 
             $modal.addClass('hidden').attr('aria-hidden', 'true');
             const $panel = $modal.data('validationPanel');
+            loadValidationNotificationCounts(true);
             const message = String(response.message || 'Notificação enviada.');
             if ($panel && response.enviadas > 0) {
                 $panel.find('[data-validation-notify-row]').prop('checked', false);
@@ -318,6 +319,41 @@
         });
     });
 
+    function validationNotificationTarget(element) {
+        const $button = $(element), type = $button.attr('data-validation-notification-type');
+        const target = {tipo: type, pessoa_id: Number($button.attr('data-person-id'))};
+        target[type === 'atestado' ? 'atestado_id' : 'condicao_slug'] = $button.attr('data-validation-reference');
+        return target;
+    }
+    function loadValidationNotificationCounts(force) {
+        const $buttons = $('[data-validation-notifications]').filter(function () { return force || !$(this).attr('data-notification-count-loaded'); });
+        for (let offset = 0; offset < $buttons.length; offset += 25) {
+            const $batch = $buttons.slice(offset, offset + 25);
+            $batch.attr('data-notification-count-loaded', '1');
+            $.getJSON(App.core.buildUrl('/notificacoes/validacoes/quantidades'), {registros: JSON.stringify($batch.toArray().map(validationNotificationTarget))})
+                .done(function (response) {
+                    $batch.each(function () {
+                        if (!document.documentElement.contains(this)) return;
+                        const target = validationNotificationTarget(this);
+                        const key = target.tipo + ':' + target.pessoa_id + ':' + (target.atestado_id || target.condicao_slug);
+                        if (!response || response.success === false) { $(this).text('Consultar notificações').prop('disabled', false).removeAttr('data-notification-count-loaded'); return; }
+                        $(this).text(Number((response.counts || {})[key] || 0) + ' notificação(ões) enviada(s)').prop('disabled', false);
+                    });
+                }).fail(function () { $batch.text('Consultar notificações').prop('disabled', false).removeAttr('data-notification-count-loaded'); });
+        }
+    }
+
+    $(document).on('click', '[data-validation-notifications]', function () {
+        const target = validationNotificationTarget(this), $modal = ensureSentNotificationsModal();
+        $modal.data('validationContext', target).removeClass('hidden').attr('aria-hidden', 'false');
+        $modal.find('#sent-notifications-title').text('Notificações desta solicitação — ' + $(this).attr('data-validation-person-name'));
+        $modal.find('[data-sent-notifications-filters]').addClass('hidden');
+        let $link = $modal.find('[data-sent-person-history]');
+        if (!$link.length) $link = $('<a>', {class: 'btn btn-secondary', 'data-sent-person-history': '1', target: '_blank', rel: 'noopener', text: 'Acessar todas as notificações deste usuário'}).prependTo($modal.find('.popup-actions').last());
+        $link.attr('href', App.core.buildUrl('/notificacoes/historico') + '?pessoa_id=' + target.pessoa_id).removeClass('hidden');
+        loadSentNotifications(1);
+    });
+
     function ensureSentNotificationsModal() {
         if ($('#sent-notifications-modal').length) return $('#sent-notifications-modal');
         const typeOptions = '<option value="">Todos os tipos</option><option value="pessoa">Pessoa</option><option value="agendamento">Agendamento</option><option value="inscricao">Inscrição</option><option value="turma_lote">Turma</option><option value="atestado">Atestado</option><option value="condicao">Condição</option>';
@@ -331,8 +367,13 @@
         const data = {};
         $modal.find('[data-sent-notifications-filters]').serializeArray().forEach(function (field) { data[field.name] = field.value; });
         data.pagina = page || 1;
+        const context = $modal.data('validationContext');
+        if (context) { Object.keys(data).forEach(function (key) { delete data[key]; }); Object.assign(data, context, {pagina: page || 1}); }
+        const version = Number($modal.data('requestVersion') || 0) + 1;
+        $modal.data('requestVersion', version);
         const $results = $modal.find('[data-sent-notifications-results]').html('<p class="muted">Carregando...</p>');
         $.getJSON(App.core.buildUrl('/notificacoes/enviadas'), data).done(function (response) {
+            if ($modal.data('requestVersion') !== version) return;
             if (!response || response.success === false) { $results.html($('<p>', { class: 'alert-inline', text: String((response && response.message) || 'Não foi possível carregar o histórico.') })); return; }
             $modal.find('[data-sent-notifications-scope]').text(response.is_admin ? 'Visão administrativa de todas as notificações enviadas.' : 'Somente as notificações enviadas por você.');
             const $authorWrap = $modal.find('[data-sent-author-filter]').toggleClass('hidden', !response.is_admin);
@@ -351,6 +392,12 @@
                         .append($('<p>', { class: 'muted', text: 'Enviada por: ' + String(item.autor_nome || '-') + ' · ' + meta }))
                         .append($('<details>').append($('<summary>', { text: 'Destinatários (' + String(recipients.length) + ')' }), $('<p>', { text: recipients.join(' · ') || 'Nenhum destinatário.' })));
                     $list.append($card);
+                    (item.entregas || []).forEach(function (delivery) {
+                        $card.append($('<p>', {class: 'muted', text: 'Destinatário: ' + String(delivery.destinatario_nome || '-')
+                            + ' · Envio: ' + String(delivery.created_at || '-')
+                            + ' · ' + (delivery.visualizada_em ? 'Visualizada em ' + delivery.visualizada_em : 'Não visualizada')
+                            + (delivery.arquivada_em ? ' · Arquivada em ' + delivery.arquivada_em : '')}));
+                    });
                 });
                 $results.empty().append($list);
             }
@@ -364,7 +411,13 @@
         }).fail(function (xhr) { $results.html($('<p>', { class: 'alert-inline', text: App.core.extrairMensagemErroAjax(xhr).mensagem })); });
     }
 
-    $(document).on('click', '[data-staff-notifications-open="1"]', function () { ensureSentNotificationsModal().removeClass('hidden').attr('aria-hidden', 'false'); loadSentNotifications(1); });
+    $(document).on('click', '[data-staff-notifications-open="1"]', function () {
+        const $modal = ensureSentNotificationsModal().removeData('validationContext').removeClass('hidden').attr('aria-hidden', 'false');
+        $modal.find('#sent-notifications-title').text('Notificações enviadas');
+        $modal.find('[data-sent-notifications-filters]').removeClass('hidden');
+        $modal.find('[data-sent-person-history]').addClass('hidden');
+        loadSentNotifications(1);
+    });
     $(document).on('click', '[data-sent-notifications-close="1"]', function () { $('#sent-notifications-modal').addClass('hidden').attr('aria-hidden', 'true'); });
     $(document).on('submit', '[data-sent-notifications-filters="1"]', function (event) { event.preventDefault(); loadSentNotifications(1); });
     $(document).on('click', '[data-sent-notifications-clear="1"]', function () { $(this).closest('form').get(0).reset(); loadSentNotifications(1); });
@@ -473,6 +526,7 @@
     }
 
     App.admin = Object.assign(App.admin || {}, {
+        loadValidationNotificationCounts: loadValidationNotificationCounts,
         iniciarSecoesAdmin: function () {
             const $buttons = $('[data-admin-nav-target]');
             const defaultSection = 'inicio';
@@ -484,6 +538,8 @@
             }
 
             function hydrateDynamicSection() {
+                loadValidationNotificationCounts();
+                if (typeof App.admin.applyHealthValidationFilters === 'function') App.admin.applyHealthValidationFilters(true);
                 if (typeof App.admin.ensureSpecialScheduleFieldHelp === 'function') App.admin.ensureSpecialScheduleFieldHelp();
                 if (App.adminCharts) App.adminCharts.initialize($host[0]);
                 if (App.agendaCharts) App.agendaCharts.initialize($host[0]);
@@ -3635,6 +3691,7 @@
                     }
                     const $results = $('<div>').html(String(response.html)).find('[data-condition-validation-results]').first();
                     if ($results.length) $panel.find('[data-condition-validation-results]').replaceWith($results);
+                    loadValidationNotificationCounts();
                 }).fail(function (xhr, status) {
                     if (status === 'abort' || version !== filterRequestVersion || !document.documentElement.contains($panel[0])) return;
                     App.core.abrirPopup('erro', App.core.extrairMensagemErroAjax(xhr).mensagem);
@@ -3848,6 +3905,58 @@
         },
 
         iniciarValidacaoAtestadosSaudeAdmin: function () {
+            let healthFilters = {};
+            const healthFilterNames = ['health_search', 'health_type', 'health_status', 'health_document', 'health_from', 'health_to'];
+            const normalizeHealthSearch = function (value) {
+                return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+            };
+            function applyHealthValidationFilters(restore) {
+                const $panel = $('#admin-health-certificate-validation-panel');
+                const $form = $panel.find('[data-health-validation-filter]');
+                if (!$form.length) return;
+                healthFilterNames.forEach(function (name) {
+                    const $input = $form.find('[name="' + name + '"]');
+                    if (restore) $input.val(healthFilters[name] || '');
+                    else healthFilters[name] = String($input.val() || '').trim();
+                });
+                const words = normalizeHealthSearch(healthFilters.health_search).split(/\s+/).filter(Boolean);
+                const from = healthFilters.health_from || '', to = healthFilters.health_to || '';
+                const invalidRange = from && to && from > to;
+                let count = 0;
+                const $rows = $panel.find('[data-health-validation-row]');
+                $rows.each(function () {
+                    const $row = $(this), text = normalizeHealthSearch($row.attr('data-health-search'));
+                    const date = String($row.attr('data-health-date') || '');
+                    const matches = !invalidRange && words.every(function (word) { return text.includes(word); })
+                        && (!healthFilters.health_type || $row.attr('data-health-type') === healthFilters.health_type)
+                        && (!healthFilters.health_status || $row.attr('data-health-status') === healthFilters.health_status)
+                        && (!healthFilters.health_document || $row.attr('data-health-document') === healthFilters.health_document)
+                        && (!from || (date && date >= from)) && (!to || (date && date <= to));
+                    $row.toggleClass('hidden', !matches);
+                    const $selection = $row.find('[data-validation-notify-row]').prop('disabled', !matches);
+                    if (!matches) $selection.prop('checked', false);
+                    if (matches) count++;
+                });
+                $panel.find('[data-health-validation-empty]').toggleClass('hidden', count > 0 || !$rows.length);
+                $panel.find('[data-health-validation-count]').text(invalidRange
+                    ? 'A data inicial não pode ser posterior à data final.'
+                    : count + ' de ' + $rows.length + ' atestado(s) encontrado(s).');
+                refreshValidationSelection($panel);
+            }
+            App.admin.applyHealthValidationFilters = applyHealthValidationFilters;
+            $(document).on('input change', '[data-health-validation-filter] input, [data-health-validation-filter] select', function () {
+                applyHealthValidationFilters(false);
+            });
+            $(document).on('submit', '[data-health-validation-filter]', function (event) {
+                event.preventDefault();
+                applyHealthValidationFilters(false);
+            });
+            $(document).on('click', '[data-health-validation-clear]', function () {
+                $(this).closest('form')[0].reset();
+                applyHealthValidationFilters(false);
+            });
+            applyHealthValidationFilters(true);
+
             function getModal() {
                 let $modal = $('#admin-health-certificate-validation-modal');
 
@@ -3988,6 +4097,8 @@
 
                         if ($currentPanel.length > 0) {
                             $currentPanel.replaceWith(String(response.panel_html));
+                            applyHealthValidationFilters(true);
+                            loadValidationNotificationCounts();
                         }
                     }
 
