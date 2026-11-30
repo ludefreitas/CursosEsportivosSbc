@@ -794,6 +794,15 @@ class AdminService
             }
             $searchSql .= ')';
         }
+        $includeUnchecked = in_array('desmarcada', $statuses, true);
+        $uncheckedPeopleSql = $includeUnchecked ? ' OR EXISTS (
+            SELECT 1 FROM logs_auditoria historico_condicao
+            WHERE historico_condicao.tipo_entidade="pessoas" AND historico_condicao.entidade_id=p.id
+              AND historico_condicao.tipo_evento IN ("pessoa.cadastro_completo", "dependente.salvo", "dependente.atualizado", "admin.pessoa_usuario_alterados")
+              AND (JSON_LENGTH(JSON_EXTRACT(historico_condicao.payload_json, "$.condicoes_declaradas")) > 0
+                OR JSON_LENGTH(JSON_EXTRACT(historico_condicao.payload_json, "$.condicoes_desmarcadas")) > 0
+                OR historico_condicao.tipo_evento="admin.pessoa_usuario_alterados")
+        )' : '';
         $stmtPeople = $pdo->prepare('
             SELECT
                 p.id,
@@ -816,7 +825,7 @@ class AdminService
                     LIMIT 1
                 ) AS nome_responsavel
             FROM pessoas p
-            WHERE (p.eh_pcd = 1 OR p.eh_pvs = 1 OR p.eh_plm = 1)' . $searchSql . '
+            WHERE (p.eh_pcd = 1 OR p.eh_pvs = 1 OR p.eh_plm = 1' . $uncheckedPeopleSql . ')' . $searchSql . '
             ORDER BY p.nome_completo ASC, p.id ASC
         ');
         $stmtPeople->execute($params);
@@ -830,18 +839,18 @@ class AdminService
         $placeholders = implode(', ', array_fill(0, count($personIds), '?'));
 
         $declarationDates = [];
-        $declarations = $pdo->prepare('SELECT entidade_id, created_at, JSON_EXTRACT(payload_json, "$.condicoes_declaradas") AS condicoes
+        $conditionHistory = [];
+        $lastConditionChange = [];
+        $declarations = $pdo->prepare('SELECT entidade_id, created_at, tipo_evento, payload_json
             FROM logs_auditoria
             WHERE tipo_entidade = "pessoas" AND entidade_id IN (' . $placeholders . ')
-              AND tipo_evento IN ("pessoa.cadastro_completo", "dependente.salvo", "dependente.atualizado")
-              AND JSON_LENGTH(JSON_EXTRACT(payload_json, "$.condicoes_declaradas")) > 0
+              AND tipo_evento IN ("pessoa.cadastro_completo", "dependente.salvo", "dependente.atualizado", "admin.pessoa_usuario_alterados")
             ORDER BY created_at DESC, id DESC');
         $declarations->execute($personIds);
-        foreach ($declarations->fetchAll(PDO::FETCH_ASSOC) as $declaration) {
-            foreach (json_decode($declaration['condicoes'], true) ?? [] as $condition) {
-                $declarationDates[(int) $declaration['entidade_id']][$condition] ??= $declaration['created_at'];
-            }
-        }
+        $conditionChanges = ConditionDeclarationHistoryService::summarize($declarations->fetchAll(PDO::FETCH_ASSOC));
+        $declarationDates = $conditionChanges['declarations'];
+        $conditionHistory = $conditionChanges['known'];
+        $lastConditionChange = $conditionChanges['latest'];
 
         $stmtCertificates = $pdo->prepare('
             SELECT
@@ -912,7 +921,8 @@ class AdminService
 
             foreach ($this->certificateConditionMap() as $slug => $meta) {
                 if ($conditions !== [] && !in_array($slug, $conditions, true)) continue;
-                if ((int) ($person[$meta['field']] ?? 0) !== 1) {
+                $isUnchecked = (int) ($person[$meta['field']] ?? 0) !== 1;
+                if ($isUnchecked && (!$includeUnchecked || empty($conditionHistory[$personId][$slug]))) {
                     continue;
                 }
 
@@ -920,8 +930,8 @@ class AdminService
                 $documents = $certificate ? ($documentsByCertificate[(int) $certificate['id']] ?? []) : [];
                 $documentStatus = $documents === [] ? 'nao_enviada' : 'enviada';
                 if ($documentation !== [] && !in_array($documentStatus, $documentation, true)) continue;
-                $status = trim((string) ($certificate['status'] ?? ''));
-                $pendingReason = $this->buildConditionValidationPendingReason($certificate, $documents);
+                $status = $isUnchecked ? 'desmarcada' : trim((string) ($certificate['status'] ?? ''));
+                $pendingReason = $isUnchecked ? 'Condição desmarcada no cadastro; não aguarda validação.' : $this->buildConditionValidationPendingReason($certificate, $documents);
 
                 if ($pendingReason === null) {
                     continue;
@@ -940,8 +950,9 @@ class AdminService
                     'condicao_label' => $meta['label'],
                     'certificado_id' => $certificate['id'] ?? null,
                     'certificado_status' => $status,
+                    'desmarcado_em' => $isUnchecked && !empty($lastConditionChange[$personId][$slug]['desmarcada']) ? $lastConditionChange[$personId][$slug]['data'] : null,
                     'solicitado_em' => $certificate['created_at'] ?? $declarationDates[$personId][$slug] ?? null,
-                    'status_ordenacao' => $this->resolveConditionValidationSortStatus($certificate, $documents),
+                    'status_ordenacao' => $isUnchecked ? 'desmarcada' : $this->resolveConditionValidationSortStatus($certificate, $documents),
                     'data_ordenacao' => (string) ($certificate['created_at'] ?? $person['created_at'] ?? ''),
                     'documentos' => $documents,
                     'pendencia_validacao' => $pendingReason,

@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../app/Services/ConditionDeclarationHistoryService.php';
 require __DIR__ . '/../app/Helpers/functions.php';
 require __DIR__ . '/../app/Services/CourseEnrollmentService.php';
 require __DIR__ . '/../app/Services/AdminChartService.php';
@@ -17,6 +18,7 @@ function peopleChartFixture(string $dsn = 'sqlite::memory:'): PDO {
         eh_pcd INTEGER DEFAULT 0,eh_plm INTEGER DEFAULT 0,eh_pvs INTEGER DEFAULT 0,
         cadastro_completo INTEGER DEFAULT 0,created_at TEXT);
         CREATE TABLE contas(id INTEGER PRIMARY KEY,cpf TEXT UNIQUE,ativo INTEGER,ultimo_acesso_em TEXT);
+        CREATE TABLE logs_auditoria(id INTEGER PRIMARY KEY,entidade_id INTEGER,tipo_entidade TEXT,tipo_evento TEXT,payload_json TEXT,created_at TEXT);
         CREATE TABLE vinculos_responsaveis(dependente_pessoa_id INTEGER,responsavel_pessoa_id INTEGER,data_fim TEXT);
         CREATE TABLE papeis(id INTEGER PRIMARY KEY,nome TEXT);
         CREATE TABLE conta_papeis(conta_id INTEGER,papel_id INTEGER);
@@ -126,3 +128,31 @@ foreach (['servico_publico'=>'Serviço público','clinica_particular'=>'Clínica
     peopleChartCheck($locationValues[$label] === 1 && array_sum($locationValues) === 1, 'Classificar todos os tipos de atendimento sem duplicação.');
 }
 echo "Indicadores de pessoas: agregações, filtros, datas, vínculos, saúde, atividades, consultas somente leitura e ausência de dados identificáveis verificados.\n";
+
+// Indicadores de condições atualmente desmarcadas, sem misturar declarações ativas.
+$uncheckedDb=peopleChartFixture();
+$insert=$uncheckedDb->prepare('INSERT INTO logs_auditoria(id,entidade_id,tipo_entidade,tipo_evento,payload_json,created_at) VALUES (?, ?, ?, ?, ?, ?)');
+foreach([
+ [1,3,'pessoa.cadastro_completo',['condicoes_declaradas'=>['pcd']],'2026-01-01 10:00:00'],
+ [2,3,'dependente.atualizado',['condicoes_desmarcadas'=>['pcd']],'2026-02-15 10:00:00'],
+ [3,4,'dependente.salvo',['condicoes_declaradas'=>['pvs']],'2026-01-01 10:00:00'],
+ [4,5,'admin.pessoa_usuario_alterados',['antes'=>['eh_plm'=>1],'depois'=>['eh_plm'=>0]],'2026-03-01 15:00:00'],
+ [5,1,'dependente.atualizado',['condicoes_desmarcadas'=>['pcd']],'2025-12-01 10:00:00'],
+ [6,1,'dependente.atualizado',['condicoes_declaradas'=>['pcd']],'2026-01-01 10:00:00'],
+] as [$id,$personId,$event,$payload,$at])$insert->execute([$id,$personId,'pessoas',$event,json_encode($payload),$at]);
+$uncheckedDb->exec('PRAGMA query_only=ON');
+$uncheckedReport=(new App\Services\PeopleChartService($uncheckedDb))->report([]);
+$uncheckedSlides=array_column($uncheckedReport['slides'],null,'id');
+$uncheckedValues=static fn($id)=>array_column($uncheckedSlides[$id]['rows'],'count','label');
+peopleChartCheck($uncheckedValues('conditions_unchecked')===['PCD'=>1,'PLM'=>1,'PVS'=>1],'Contar somente condições atualmente desmarcadas com histórico comprovado.');
+peopleChartCheck($uncheckedValues('conditions_unchecked_months')===['2026-02'=>1,'2026-03'=>1],'Meses usam a data de desmarcação, sem inferir datas antigas.');
+peopleChartCheck($uncheckedValues('conditions_unchecked_dates')===['Data registrada'=>2,'Data não registrada'=>1],'Evidenciar qualidade do histórico.');
+peopleChartCheck($uncheckedValues('overview')['Pessoas com condição desmarcada']===3,'Indicador conta pessoas únicas.');
+peopleChartCheck($uncheckedValues('conditions')===['PCD'=>1,'PLM'=>1,'PVS'=>1],'Preservar contagem das condições atualmente declaradas.');
+peopleChartCheck($uncheckedSlides['conditions_unchecked']['base']===3,'Denominador deve contar condições desmarcadas.');
+$teacherUnchecked=(new App\Services\PeopleChartService($uncheckedDb,includeUserRoles:false))->report([]);
+peopleChartCheck(array_column($teacherUnchecked['slides'],null,'id')['conditions_unchecked']===$uncheckedSlides['conditions_unchecked'],'Admin e professor recebem os mesmos agregados históricos.');
+$filteredUnchecked=(new App\Services\PeopleChartService($uncheckedDb))->report(['city'=>'São Paulo']);
+peopleChartCheck(array_column(array_column($filteredUnchecked['slides'],null,'id')['conditions_unchecked']['rows'],'count','label')==['PCD'=>0,'PLM'=>1,'PVS'=>0],'Indicador respeita os filtros de pessoas.');
+foreach(['Carla de teste','Bruno de teste','entidade_id','payload_json','antes','depois'] as $private)peopleChartCheck(!str_contains(json_encode($uncheckedReport),$private),'Somente agregados devem sair no relatório.');
+echo "Condições desmarcadas nos indicadores: totais, datas, filtros, permissões e privacidade OK.\n";

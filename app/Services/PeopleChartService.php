@@ -64,6 +64,7 @@ final class PeopleChartService
         }
         $ids = array_keys($people);
         $related = [
+            'condition_history' => $this->rows($ids, 'SELECT entidade_id, created_at, tipo_evento, payload_json FROM logs_auditoria WHERE tipo_entidade="pessoas" AND entidade_id IN ({{ids}}) AND tipo_evento IN ("pessoa.cadastro_completo", "dependente.salvo", "dependente.atualizado", "admin.pessoa_usuario_alterados") ORDER BY created_at DESC, id DESC', 'Histórico das condições declaradas'),
             'links' => $this->rows($ids, "SELECT dependente_pessoa_id,responsavel_pessoa_id FROM vinculos_responsaveis WHERE data_fim IS NULL AND (dependente_pessoa_id IN ({{ids}}) OR responsavel_pessoa_id IN ({{ids}}))", 'Vínculos familiares'),
             'roles' => $this->includeUserRoles ? $this->rows($ids, 'SELECT p.id AS pessoa_id,pa.nome FROM pessoas p INNER JOIN contas c ON c.cpf=p.cpf INNER JOIN conta_papeis cp ON cp.conta_id=c.id INNER JOIN papeis pa ON pa.id=cp.papel_id WHERE p.id IN ({{ids}})', 'Papéis das contas') : [],
             'certificates' => $this->rows($ids, "SELECT cp.pessoa_id,tc.slug,cp.status,cp.validade_certificado,cp.tipos_deficiencia_pcd,cp.beneficio_social,EXISTS(SELECT 1 FROM documentos_certificados dc WHERE dc.certificado_pessoa_id=cp.id) AS has_pdf FROM certificados_pessoa cp INNER JOIN tipos_certificados tc ON tc.id=cp.tipo_certificado_id WHERE cp.pessoa_id IN ({{ids}}) AND tc.slug IN ('pcd','plm','pvs') ORDER BY COALESCE(cp.updated_at,cp.created_at) DESC,cp.id DESC", 'Certificados das condições'),
@@ -190,7 +191,25 @@ final class PeopleChartService
             foreach ($related[$kind] as $row) $this->add($counts[$kind], $statusLabels[$row['status']] ?? $row['status'], (int) $row['total']);
         }
         $certificateCounts = ['pcd'=>[], 'plm'=>[], 'pvs'=>[]];
+        $conditionHistory = ConditionDeclarationHistoryService::summarize($related['condition_history']);
+        $uncheckedConditions = array_fill_keys(['PCD', 'PLM', 'PVS'], 0);
+        $uncheckedMonths = [];
+        $uncheckedDates = ['Data registrada'=>0, 'Data não registrada'=>0];
+        $peopleWithUnchecked = 0;
         foreach ($people as $id => $person) {
+            $hasUnchecked = false;
+            foreach (['pcd', 'plm', 'pvs'] as $slug) {
+                if (!empty($person['eh_' . $slug]) || empty($conditionHistory['known'][$id][$slug])) continue;
+                $hasUnchecked = true;
+                $uncheckedConditions[strtoupper($slug)]++;
+                $lastChange = $conditionHistory['latest'][$id][$slug] ?? [];
+                $date = !empty($lastChange['desmarcada']) ? (string) $lastChange['data'] : '';
+                if (preg_match('/^\d{4}-\d{2}-\d{2}/', $date)) {
+                    $this->add($uncheckedMonths, substr($date, 0, 7));
+                    $uncheckedDates['Data registrada']++;
+                } else $uncheckedDates['Data não registrada']++;
+            }
+            if ($hasUnchecked) $peopleWithUnchecked++;
             $age = $person['age'];
             $sex = ['masculino'=>'Masculino','feminino'=>'Feminino','Sexo não declarado'=>'Sexo não declarado'][$person['sexo'] ?? ''] ?? 'Não informado';
             $band = $this->ageBand($age);
@@ -265,6 +284,10 @@ final class PeopleChartService
             $this->add($counts['evaluations'], ['apto'=>'Apto','nao_apto'=>'Não apto','pendente'=>'Pendente'][$latestEvaluations[$id] ?? ''] ?? 'Sem avaliação');
         }
         ksort($counts['registrations']);
+        ksort($uncheckedMonths);
+        $counts['conditions_unchecked'] = $uncheckedConditions;
+        $counts['conditions_unchecked_months'] = $uncheckedMonths;
+        $counts['conditions_unchecked_dates'] = $uncheckedDates;
         $orderedAges = [];
         foreach ([0,6,12,18,30,45,60,75,null] as $age) {
             $label = $this->ageBand($age);
@@ -273,6 +296,7 @@ final class PeopleChartService
         $counts['ages'] = $orderedAges;
         $counts['overview'] = ['Pessoas cadastradas'=>$total,'Cadastros completos'=>$counts['completeness']['Cadastro completo'] ?? 0,'Com conta própria'=>$total - ($counts['accounts']['Sem conta própria'] ?? 0),'Com matrícula ativa'=>count($active),'Com histórico de atividades'=>count($participants)] + $counts['overview'];
         $slides = [];
+        $counts['overview']['Pessoas com condição desmarcada'] = $peopleWithUnchecked;
         $definitions = [
             'overview'=>['Panorama das pessoas','Indicadores do conjunto de pessoas selecionado.'],
             'registrations'=>['Evolução dos cadastros','Quantidade de pessoas cadastradas em cada mês.'],
@@ -283,6 +307,9 @@ final class PeopleChartService
             'neighborhoods'=>['Pessoas por bairro','Bairro de residência informado no cadastro.'],
             'states'=>['Pessoas por UF','Unidade federativa informada no cadastro.'],
             'conditions'=>['Condições declaradas','Uma pessoa pode declarar mais de uma condição.'],
+            'conditions_unchecked'=>['Condições desmarcadas','Condições atualmente desmarcadas com evidência no histórico das pessoas selecionadas. Não integram as condições declaradas nem a fila de pendências. Uma pessoa pode aparecer em mais de uma categoria.'],
+            'conditions_unchecked_months'=>['Quando as condições foram desmarcadas','Última desmarcação de cada condição atualmente desmarcada, por mês. Datas não registradas não entram na série. O período dos filtros refere-se à criação do cadastro da pessoa.'],
+            'conditions_unchecked_dates'=>['Registro da data de desmarcação','Separa datas registradas de históricos antigos sem data confiável. Não presume a data com base na declaração ou na emissão de documentos.'],
             'combinations'=>['Combinações de condições','Cada pessoa aparece em uma única combinação.'],
             'disabilities'=>['Tipos de deficiência declarados','Tipos registrados no certificado PCD mais recente; uma pessoa pode aparecer em mais de um tipo.'],
             'benefits'=>['Benefícios sociais informados','Benefício registrado no certificado PVS mais recente.'],
@@ -312,10 +339,11 @@ final class PeopleChartService
         ];
         foreach ($definitions as $key => [$title, $description]) {
             if ($key === 'roles' && !$this->includeUserRoles) continue;
-            $records = in_array($key, ['enrollments','publics','origins','bookings','special','attendance','levels'], true);
+            $records = in_array($key, ['enrollments','publics','origins','bookings','special','attendance','levels','conditions_unchecked','conditions_unchecked_months','conditions_unchecked_dates'], true);
             $base = $records ? array_sum($counts[$key]) : $total;
             if ($key === 'access' || $key === 'roles') $base = $total - ($counts['accounts']['Sem conta própria'] ?? 0);
-            $slides[] = $this->slide($key, $title, $description, $counts[$key], $base, $records ? 'registros' : 'pessoas', in_array($key, ['registrations','ages'], true));
+            $unit = str_starts_with($key, 'conditions_unchecked') ? 'condições' : ($records ? 'registros' : 'pessoas');
+            $slides[] = $this->slide($key, $title, $description, $counts[$key], $base, $unit, in_array($key, ['registrations','ages','conditions_unchecked_months'], true));
         }
         foreach ($certificateCounts as $condition => $values) {
             $slides[] = $this->slide('certificate_' . $condition, 'Documentação ' . strtoupper($condition), 'Situação do certificado mais recente das pessoas que declararam esta condição.', $values, array_sum($values), 'pessoas');

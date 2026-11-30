@@ -40,7 +40,7 @@ $buildWhatsappLink = static function (?string $phone): ?string {
         <fieldset class="people-condition-filter">
             <legend>Status do pedido de validação</legend>
             <div class="chips-wrap">
-                <?php foreach (['pendente' => 'Pendente', 'validado_parcial' => 'Validado parcialmente', 'reprovado' => 'Reprovado'] as $status => $label) { ?>
+                <?php foreach (['pendente' => 'Pendente', 'validado_parcial' => 'Validado parcialmente', 'reprovado' => 'Reprovado', 'desmarcada' => 'Condição desmarcada'] as $status => $label) { ?>
                 <label class="checkbox-chip"><input type="checkbox" name="validation_statuses[]" value="<?php echo e($status); ?>" <?php echo in_array($status, $validationStatuses, true) ? 'checked' : ''; ?>><span><?php echo e($label); ?></span></label>
                 <?php } ?>
             </div>
@@ -90,12 +90,15 @@ $buildWhatsappLink = static function (?string $phone): ?string {
                     $age = calculate_age($row['data_nascimento'] ?? null);
                     $whatsAppLink = $buildWhatsappLink($row['telefone_whatsapp'] ?? '');
                     $documents = $row['documentos'] ?? [];
+                    $isUnchecked = (string) ($row['certificado_status'] ?? '') === 'desmarcada';
                     ?>
                     <tr class="<?php echo (string) ($row['certificado_status'] ?? '') === 'validado_parcial' ? 'admin-condition-row-partial' : ''; ?>">
                         <td class="responsive-table-full-cell" data-responsive-full-cell>
+                            <?php if ($isUnchecked) { ?><span class="chip">Histórico</span><?php } else { ?>
                             <label class="checkbox-chip"><span>Selecionar</span><input type="checkbox" data-validation-notify-row value="<?php echo e((int) $row['person_id'] . ':' . $row['condicao_slug']); ?>"
                                 data-validation-notify-label="<?php echo e($row['nome_completo'] . ' · ' . $row['condicao_label']); ?>"
                                 aria-label="<?php echo e('Selecionar ' . $row['nome_completo'] . ' — ' . $row['condicao_label']); ?>"></label>
+                            <?php } ?>
                         </td>
                         <td class="responsive-table-full-cell" data-responsive-full-cell>
                             <div class="admin-validation-details">
@@ -133,11 +136,17 @@ $buildWhatsappLink = static function (?string $phone): ?string {
                                 <span>Solicitação de validação: <strong><?php echo !empty($row['solicitado_em'])
                                     ? e(date('d/m/Y', strtotime($row['solicitado_em'])))
                                     : 'Data não registrada'; ?></strong></span>
-                                <span>Falta para validar: <strong><?php echo e((string) ($row['pendencia_validacao'] ?? '')); ?></strong></span>
+                                <?php if ($isUnchecked) { ?>
+                                    <span>Status: <strong>Condição desmarcada</strong></span>
+                                    <span>Desmarcada em: <strong><?php echo !empty($row['desmarcado_em']) ? e(date('d/m/Y H:i', strtotime($row['desmarcado_em']))) : 'Data não registrada no histórico'; ?></strong></span>
+                                <?php } else { ?>
+                                    <span>Falta para validar: <strong><?php echo e((string) ($row['pendencia_validacao'] ?? '')); ?></strong></span>
+                                <?php } ?>
                             </div>
                         </td>
                         <td class="responsive-table-full-cell">
                             <div class="admin-validation-actions">
+                                <?php if (!$isUnchecked) { ?>
                                 <button
                                     type="button"
                                     class="link-button"
@@ -146,6 +155,7 @@ $buildWhatsappLink = static function (?string $phone): ?string {
                                     data-condition-slug="<?php echo e((string) ($row['condicao_slug'] ?? '')); ?>"
                                 >Validar certificado</button>
                                 <button type="button" class="link-button" data-notification-send="condicao" data-person-id="<?php echo e((string) ($row['person_id'] ?? '0')); ?>" data-condition-slug="<?php echo e((string) ($row['condicao_slug'] ?? '')); ?>">Notificar responsável</button>
+                                <?php } else { ?><span class="muted">Não aguarda validação.</span><?php } ?>
                             </div>
                         </td>
                     </tr>

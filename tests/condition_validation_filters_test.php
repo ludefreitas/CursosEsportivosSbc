@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../app/Services/ConditionDeclarationHistoryService.php';
 require __DIR__ . '/../app/Helpers/functions.php';
 require __DIR__ . '/../app/Core/Database.php';
 require __DIR__ . '/../app/Services/AdminService.php';
@@ -64,3 +65,53 @@ $allDocumentation = $ids('', [], [], ['enviada','nao_enviada']);
 sort($allDocumentation);
 validationFilterCheck($allDocumentation === [1,2,3,6], 'Ambas as opções devem incluir os dois grupos sem incluir validados.');
 echo "Condições de validação: busca por nome, CPF, telefone, responsável, filtros combinados e exclusão dos validados verificados.\n";
+
+// Histórico de condições desmarcadas: somente mediante filtro explícito.
+$db->exec("INSERT INTO pessoas VALUES
+ (7,'Gabi desmarcada','77788899900','1980-01-01',NULL,'2026-11-01',0,0,0),
+ (8,'Helena antiga','88899900011','1980-01-01',NULL,'2026-11-01',0,0,0),
+ (9,'Iara edição administrativa','99900011122','1980-01-01',NULL,'2026-11-01',0,0,0),
+ (10,'Joana nunca declarou','00011122233','1980-01-01',NULL,'2026-11-01',0,0,0),
+ (11,'Katia redeclarada','11100022233','1980-01-01',NULL,'2026-11-01',1,0,0),
+ (12,'Lia trocou condição','22200033344','1980-01-01',NULL,'2026-11-01',0,1,0)");
+$insertHistory=$db->prepare('INSERT INTO logs_auditoria(id,entidade_id,created_at,payload_json,tipo_entidade,tipo_evento) VALUES (?,?,?,?,?,?)');
+$events=[
+ [1,7,'2026-11-10 09:00:00',['condicoes_declaradas'=>['pcd']],'pessoa.cadastro_completo'],
+ [2,7,'2026-11-20 14:30:00',['condicoes_desmarcadas'=>['pcd']],'dependente.atualizado'],
+ [3,8,'2026-11-08 08:00:00',['condicoes_declaradas'=>['pvs']],'dependente.salvo'],
+ [4,9,'2026-11-21 10:15:00',['antes'=>['eh_plm'=>1],'depois'=>['eh_plm'=>0]],'admin.pessoa_usuario_alterados'],
+ [5,11,'2026-11-15 10:00:00',['condicoes_desmarcadas'=>['pcd']],'dependente.atualizado'],
+ [6,11,'2026-11-16 10:00:00',['condicoes_declaradas'=>['pcd']],'dependente.atualizado'],
+ [7,12,'2026-11-22 11:00:00',['condicoes_declaradas'=>['plm'],'condicoes_desmarcadas'=>['pcd']],'dependente.atualizado'],
+];
+foreach($events as [$id,$personId,$when,$payload,$event])$insertHistory->execute([$id,$personId,$when,json_encode($payload),'pessoas',$event]);
+$unchecked=$service->listPeopleRequiringConditionValidation('',[],['desmarcada']);
+$byPerson=array_column($unchecked,null,'person_id');
+validationFilterCheck(count($unchecked)===4,'Somente condições com evidência histórica podem aparecer como desmarcadas.');
+validationFilterCheck($byPerson[7]['desmarcado_em']==='2026-11-20 14:30:00','Data exata da desmarcação no cadastro.');
+validationFilterCheck($byPerson[8]['desmarcado_em']===null,'Não inventar a data de desmarcação antiga.');
+validationFilterCheck($byPerson[9]['desmarcado_em']==='2026-11-21 10:15:00','Recuperar transição de auditoria administrativa antiga.');
+validationFilterCheck($byPerson[12]['condicao_slug']==='pcd','Troca de condição mantém o histórico da condição anterior.');
+validationFilterCheck(!in_array(7,$ids(),true),'Lista normal não deve incluir condições desmarcadas.');
+validationFilterCheck($ids('', ['pcd'], ['desmarcada'])===[7,12],'Combinar status histórico com condição.');
+validationFilterCheck($ids('Gabi',[],['desmarcada'],['nao_enviada'])===[7],'Combinar busca, histórico e ausência de documentação.');
+validationFilterCheck(!isset($byPerson[11]),'Condição redeclarada não pode permanecer desmarcada.');
+$insertHistory->execute([8,7,'2026-11-23 10:00:00',json_encode(['condicoes_declaradas'=>['pcd']]),'pessoas','dependente.atualizado']);
+$insertHistory->execute([9,7,'2026-11-24 16:45:00',json_encode(['condicoes_desmarcadas'=>['pcd']]),'pessoas','dependente.atualizado']);
+$latest=$service->listPeopleRequiringConditionValidation('Gabi',[],['desmarcada']);
+validationFilterCheck($latest[0]['desmarcado_em']==='2026-11-24 16:45:00','Usar a última desmarcação após redeclaração.');
+require_once __DIR__.'/../app/Services/ProfileService.php';
+$profile=(new ReflectionClass(App\Services\ProfileService::class))->newInstanceWithoutConstructor();
+$method=new ReflectionMethod($profile,'newlyUncheckedConditions');
+validationFilterCheck($method->invoke($profile,[],['eh_pcd'=>1])===['pcd'],'Detectar desmarcação por ausência do checkbox.');
+validationFilterCheck($method->invoke($profile,['eh_pcd'=>'1'],['eh_pcd'=>1])===[],'Salvar condição inalterada não gera nova desmarcação.');
+validationFilterCheck($method->invoke($profile,[],['eh_pcd'=>0])===[],'Nunca marcada não é condição desmarcada.');
+define('ROOT_PATH',dirname(__DIR__));
+foreach([false,true] as $professorView){
+ $_GET=['validation_statuses'=>['desmarcada']];$conditionValidationRows=$unchecked;
+ ob_start();require ROOT_PATH.'/app/Views/admin/partials/condition_validation_panel.php';$html=ob_get_clean();
+ validationFilterCheck(str_contains($html,'20/11/2026 14:30')&&str_contains($html,'Data não registrada no histórico'),'Exibir datas conhecidas e desconhecidas nas duas áreas.');
+ validationFilterCheck(!str_contains($html,'data-open-condition-validation')&&!str_contains($html,'data-notification-send='),'Histórico não oferece validação nem aviso de pendência.');
+ validationFilterCheck(str_contains($html,'data-validation-notifications'),'Preservar histórico de notificações.');
+}
+echo "Condição desmarcada: filtro, datas de auditoria, histórico antigo, redeclaração e ações nas duas áreas OK.\n";
