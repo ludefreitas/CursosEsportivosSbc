@@ -851,9 +851,11 @@ if (!isset($formatarStatusAgendamentoAdmin)) {
                                                     <td>
                                                         <strong><?php echo e($schedule['local_nome']); ?></strong><br>
                                                         <small><?php echo e($schedule['espaco_nome'] . ' - ' . $schedule['modalidade_nome'] . ' (' . ucfirst((string) $schedule['tipo_horario']) . ')'); ?></small><br><small>Níveis: <?php echo e(describe_modality_levels($schedule['niveis_aceitos_json'] ?? null)); ?></small>
+                                                        <?php if (empty($professorView) && empty($internView)) { ?>
                                                         <br><small><strong>Professor:</strong> <span data-weekly-main-name><?php echo e($schedule['professor_principal_nome'] ?? 'Não atribuído'); ?></span></small>
                                                         <?php if (empty($internView)) { ?><br><small data-weekly-assistants-line class="<?php echo empty($schedule['professores_auxiliares_nomes']) ? 'hidden' : ''; ?>"><strong>Auxiliares:</strong> <span data-weekly-assistants-names><?php echo e($schedule['professores_auxiliares_nomes'] ?? ''); ?></span></small><?php } ?>
                                                         <?php if (empty($internView)) { ?><br><small data-weekly-interns-line class="<?php echo empty($schedule['estagiarios_nomes']) ? 'hidden' : ''; ?>"><strong>Estagiários:</strong> <span data-weekly-interns-names><?php echo e($schedule['estagiarios_nomes'] ?? ''); ?></span></small><?php } ?>
+                                                        <?php } ?>
                                                     </td>
                                                     <td>
                                                         <?php
