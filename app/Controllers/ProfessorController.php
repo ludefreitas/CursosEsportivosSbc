@@ -919,7 +919,8 @@ class ProfessorController extends Controller
                 (array) ($_GET['validation_conditions'] ?? []),
                 (array) ($_GET['validation_statuses'] ?? []),
                 (array) ($_GET['validation_documentation'] ?? []),
-                true
+                true,
+                (array) ($_GET['validation_analysis'] ?? [])
             )];
         }
         if ($sectionName === 'validar-atestados') {

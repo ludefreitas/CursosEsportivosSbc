@@ -1877,6 +1877,38 @@
                 $('#admin-person-sexo').trigger('change');
             }
 
+            function applyIdentityCorrectionFilters() {
+                const $panel = $('#admin-identity-corrections');
+                const $form = $panel.find('[data-identity-correction-filter]');
+                if (!$form.length) return;
+                const selected = function (name) {
+                    return $form.find('[name="' + name + '"]:checked').map(function () { return this.value; }).get();
+                };
+                const statuses = selected('correction_status');
+                const types = selected('correction_type');
+                const $rows = $panel.find('[data-identity-correction-row]');
+                let count = 0;
+                $rows.each(function () {
+                    const $row = $(this);
+                    const matches = (!statuses.length || statuses.includes($row.attr('data-correction-status')))
+                        && (!types.length || types.includes($row.attr('data-correction-type')));
+                    $row.toggleClass('hidden', !matches);
+                    if (matches) count++;
+                });
+                $panel.find('[data-identity-correction-count]').text(count + ' de ' + $rows.length + ' solicitação(ões) encontrada(s).');
+                $panel.find('[data-identity-correction-empty]').toggleClass('hidden', count > 0 || !$rows.length);
+            }
+            $(document).on('change', '[data-identity-correction-filter] input', applyIdentityCorrectionFilters);
+            $(document).on('submit', '[data-identity-correction-filter]', function (event) {
+                event.preventDefault();
+                applyIdentityCorrectionFilters();
+            });
+            $(document).on('click', '[data-identity-correction-clear]', function () {
+                $(this).closest('form')[0].reset();
+                applyIdentityCorrectionFilters();
+            });
+            applyIdentityCorrectionFilters();
+
             function changeCorrectionReview($row, status, resume = false, reason = '') {
                 const $queue = $row.closest('#admin-identity-corrections');
                 return $.post($queue.attr('data-correction-review-url'), {
@@ -1936,6 +1968,8 @@
                 $button.add($correctionButton).prop('disabled', true);
                 changeCorrectionReview($row, 'aguardando_documento', false, reason).done(function () {
                     $row.find('[data-identity-correction-status]').text('Aguardando novo documento');
+                    $row.attr('data-correction-status', 'aguardando_documento');
+                    applyIdentityCorrectionFilters();
                     $button.addClass('hidden');
                     $correctionButton.attr('data-correction-resume', '1').text('Retomar correção');
                     $form.removeData('requestButton').closest('.popup-overlay').addClass('hidden').attr('aria-hidden', 'true');
@@ -2029,6 +2063,8 @@
                         changeCorrectionReview(correction.$row, 'em_analise', correction.resume).done(function () {
                             currentCorrection = correction;
                             correction.$row.find('[data-identity-correction-status]').text('Em análise');
+                            correction.$row.attr('data-correction-status', 'em_analise');
+                            applyIdentityCorrectionFilters();
                             $button.attr('data-correction-resume', '0').text('Corrigir dados');
                             $requestDocument.removeClass('hidden');
                             fillDetails(response.person);
@@ -2145,6 +2181,8 @@
 
                     if (correction) {
                         correction.$row.find('[data-identity-correction-status]').text('Concluído');
+                        correction.$row.attr('data-correction-status', 'concluido');
+                        applyIdentityCorrectionFilters();
                         correction.$row.find('[data-correction-id], [data-correction-request-document]').remove();
                         currentCorrection = null;
                     }
@@ -3666,6 +3704,7 @@
                 return {
                     validation_search: String($form.find('[name="validation_search"]').val() || ''),
                     validation_conditions: $form.find('[name="validation_conditions[]"]:checked').map(function () { return this.value; }).get(),
+                    validation_analysis: $form.find('[name="validation_analysis[]"]:checked').map(function () { return this.value; }).get(),
                     validation_statuses: $form.find('[name="validation_statuses[]"]:checked').map(function () { return this.value; }).get(),
                     validation_documentation: $form.find('[name="validation_documentation[]"]:checked').map(function () { return this.value; }).get()
                 };
@@ -3778,7 +3817,7 @@
                     return;
                 }
 
-                $note.prop('required', status === 'reprovado' || status === 'validado_parcial');
+                $note.prop('required', ['pendente', 'reprovado', 'validado_parcial'].includes(status));
                 $issueDate.prop('required', requiresValidity);
                 $term.prop('required', requiresValidity);
 
@@ -3906,7 +3945,7 @@
 
         iniciarValidacaoAtestadosSaudeAdmin: function () {
             let healthFilters = {};
-            const healthFilterNames = ['health_search', 'health_type', 'health_status', 'health_document', 'health_from', 'health_to'];
+            const healthFilterNames = ['health_type', 'health_status', 'health_document', 'health_analysis'];
             const normalizeHealthSearch = function (value) {
                 return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
             };
@@ -3914,33 +3953,41 @@
                 const $panel = $('#admin-health-certificate-validation-panel');
                 const $form = $panel.find('[data-health-validation-filter]');
                 if (!$form.length) return;
+                const $search = $form.find('[name="health_search"]');
+                if (restore) $search.val(healthFilters.health_search || '');
+                else healthFilters.health_search = String($search.val() || '').trim();
                 healthFilterNames.forEach(function (name) {
-                    const $input = $form.find('[name="' + name + '"]');
-                    if (restore) $input.val(healthFilters[name] || '');
-                    else healthFilters[name] = String($input.val() || '').trim();
+                    const $inputs = $form.find('[name="' + name + '"]');
+                    if (restore) {
+                        $inputs.each(function () { this.checked = (healthFilters[name] || []).includes(this.value); });
+                    } else {
+                        healthFilters[name] = $inputs.filter(':checked').map(function () { return this.value; }).get();
+                    }
                 });
                 const words = normalizeHealthSearch(healthFilters.health_search).split(/\s+/).filter(Boolean);
-                const from = healthFilters.health_from || '', to = healthFilters.health_to || '';
-                const invalidRange = from && to && from > to;
+                const matchesGroup = function (name, values) {
+                    const selected = healthFilters[name] || [];
+                    return !selected.length || selected.some(function (value) { return values.includes(value); });
+                };
                 let count = 0;
                 const $rows = $panel.find('[data-health-validation-row]');
                 $rows.each(function () {
                     const $row = $(this), text = normalizeHealthSearch($row.attr('data-health-search'));
-                    const date = String($row.attr('data-health-date') || '');
-                    const matches = !invalidRange && words.every(function (word) { return text.includes(word); })
-                        && (!healthFilters.health_type || $row.attr('data-health-type') === healthFilters.health_type)
-                        && (!healthFilters.health_status || $row.attr('data-health-status') === healthFilters.health_status)
-                        && (!healthFilters.health_document || $row.attr('data-health-document') === healthFilters.health_document)
-                        && (!from || (date && date >= from)) && (!to || (date && date <= to));
+                    const status = $row.attr('data-health-status');
+                    const document = $row.attr('data-health-document');
+                    const statuses = [status];
+                    const matches = words.every(function (word) { return text.includes(word); })
+                        && matchesGroup('health_type', [$row.attr('data-health-type')])
+                        && matchesGroup('health_status', statuses)
+                        && matchesGroup('health_analysis', [$row.attr('data-health-analysis')])
+                        && matchesGroup('health_document', [document]);
                     $row.toggleClass('hidden', !matches);
                     const $selection = $row.find('[data-validation-notify-row]').prop('disabled', !matches);
                     if (!matches) $selection.prop('checked', false);
                     if (matches) count++;
                 });
                 $panel.find('[data-health-validation-empty]').toggleClass('hidden', count > 0 || !$rows.length);
-                $panel.find('[data-health-validation-count]').text(invalidRange
-                    ? 'A data inicial não pode ser posterior à data final.'
-                    : count + ' de ' + $rows.length + ' atestado(s) encontrado(s).');
+                $panel.find('[data-health-validation-count]').text(count + ' de ' + $rows.length + ' atestado(s) encontrado(s).');
                 refreshValidationSelection($panel);
             }
             App.admin.applyHealthValidationFilters = applyHealthValidationFilters;
@@ -4019,7 +4066,7 @@
             function syncValidationFields() {
                 const status = String($('#admin-health-certificate-validation-status').val() || '').trim();
                 const requireValidatedFields = status === 'validado';
-                const requireNote = status === 'reprovado';
+                const requireNote = status === 'pendente' || status === 'reprovado';
 
                 $('#admin-health-certificate-validation-issued-at').prop('required', requireValidatedFields);
                 $('#admin-health-certificate-validation-months').prop('required', requireValidatedFields);

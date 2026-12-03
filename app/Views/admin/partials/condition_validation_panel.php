@@ -4,7 +4,8 @@ $validationSearch = trim((string) ($_GET['validation_search'] ?? ''));
 $validationConditions = (array) ($_GET['validation_conditions'] ?? []);
 $validationStatuses = (array) ($_GET['validation_statuses'] ?? []);
 $validationDocumentation = (array) ($_GET['validation_documentation'] ?? []);
-$validationHasFilters = $validationSearch !== '' || $validationConditions !== [] || $validationStatuses !== [] || $validationDocumentation !== [];
+$validationAnalysis = (array) ($_GET['validation_analysis'] ?? []);
+$validationHasFilters = $validationSearch !== '' || $validationConditions !== [] || $validationStatuses !== [] || $validationDocumentation !== [] || $validationAnalysis !== [];
 
 $buildWhatsappLink = static function (?string $phone): ?string {
     $digits = preg_replace('/\D+/', '', (string) $phone) ?? '';
@@ -38,10 +39,18 @@ $buildWhatsappLink = static function (?string $phone): ?string {
             </div>
         </fieldset>
         <fieldset class="people-condition-filter">
-            <legend>Status do pedido de validação</legend>
+            <legend>Resultado da validação</legend>
             <div class="chips-wrap">
                 <?php foreach (['pendente' => 'Pendente', 'validado_parcial' => 'Validado parcialmente', 'reprovado' => 'Reprovado', 'desmarcada' => 'Condição desmarcada'] as $status => $label) { ?>
                 <label class="checkbox-chip"><input type="checkbox" name="validation_statuses[]" value="<?php echo e($status); ?>" <?php echo in_array($status, $validationStatuses, true) ? 'checked' : ''; ?>><span><?php echo e($label); ?></span></label>
+                <?php } ?>
+            </div>
+        </fieldset>
+        <fieldset class="people-condition-filter">
+            <legend>Análise</legend>
+            <div class="chips-wrap">
+                <?php foreach (['aguardando_analise' => 'Aguardando análise', 'analisado' => 'Analisado'] as $analysis => $label) { ?>
+                <label class="checkbox-chip"><input type="checkbox" name="validation_analysis[]" value="<?php echo e($analysis); ?>" <?php echo in_array($analysis, $validationAnalysis, true) ? 'checked' : ''; ?>><span><?php echo e($label); ?></span></label>
                 <?php } ?>
             </div>
         </fieldset>
@@ -90,7 +99,15 @@ $buildWhatsappLink = static function (?string $phone): ?string {
                     $age = calculate_age($row['data_nascimento'] ?? null);
                     $whatsAppLink = $buildWhatsappLink($row['telefone_whatsapp'] ?? '');
                     $documents = $row['documentos'] ?? [];
-                    $isUnchecked = (string) ($row['certificado_status'] ?? '') === 'desmarcada';
+                    $conditionStatus = (string) ($row['certificado_status'] ?? 'pendente');
+                    $conditionStatusLabel = [
+                        'pendente' => 'Pendente',
+                        'validado_parcial' => 'Validado parcialmente',
+                        'validado' => 'Validado',
+                        'reprovado' => 'Reprovado',
+                        'desmarcada' => 'Condição desmarcada',
+                    ][$conditionStatus] ?? ucfirst(str_replace('_', ' ', $conditionStatus));
+                    $isUnchecked = $conditionStatus === 'desmarcada';
                     ?>
                     <tr class="<?php echo (string) ($row['certificado_status'] ?? '') === 'validado_parcial' ? 'admin-condition-row-partial' : ''; ?>">
                         <td class="responsive-table-full-cell" data-responsive-full-cell>
@@ -136,8 +153,15 @@ $buildWhatsappLink = static function (?string $phone): ?string {
                                 <span>Solicitação de validação: <strong><?php echo !empty($row['solicitado_em'])
                                     ? e(date('d/m/Y', strtotime($row['solicitado_em'])))
                                     : 'Data não registrada'; ?></strong></span>
+                                <span>Resultado da validação: <strong><?php echo e($conditionStatusLabel); ?></strong></span>
+                                <?php if (!$isUnchecked) { $analysisCertificate = $row; require __DIR__ . '/validation_analysis_summary.php'; } ?>
+                                <?php if (($row['analise_status'] ?? '') === 'analisado' && !empty($row['observacao_validacao'])) { ?>
+                                    <span>Observação da análise: <strong><?php echo e((string) $row['observacao_validacao']); ?></strong></span>
+                                <?php } ?>
+                                <span>Status atribuído em: <strong><?php echo !empty($row['status_atribuido_em'])
+                                    ? e(date('d/m/Y H:i', strtotime($row['status_atribuido_em'])))
+                                    : 'Data não registrada no histórico'; ?></strong></span>
                                 <?php if ($isUnchecked) { ?>
-                                    <span>Status: <strong>Condição desmarcada</strong></span>
                                     <span>Desmarcada em: <strong><?php echo !empty($row['desmarcado_em']) ? e(date('d/m/Y H:i', strtotime($row['desmarcado_em']))) : 'Data não registrada no histórico'; ?></strong></span>
                                 <?php } else { ?>
                                     <span>Falta para validar: <strong><?php echo e((string) ($row['pendencia_validacao'] ?? '')); ?></strong></span>

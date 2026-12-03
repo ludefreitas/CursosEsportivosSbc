@@ -13,7 +13,10 @@ const selection=src.slice(src.indexOf('function refreshValidationSelection('),sr
   await page.addScriptTag({path:path.join(root,'public/assets/js/date-entry.js')});
   await page.addScriptTag({content:`window.App=window.App||{};App.admin={};(function($){${selection}\n${src.slice(start,end)}})(jQuery);`});
   const visible=()=>page.locator('[data-health-validation-row]:not(.hidden)').count();
-  const set=async(name,value)=>page.locator('[name="'+name+'"]').evaluate((e,v)=>{e.value=v;e.dispatchEvent(new Event('change',{bubbles:true}));},value);
+  const set=async(name,value,checked=true)=>{
+   const input=page.locator('[name="'+name+'"]'+(name==='health_search'?'':'[value="'+value+'"]'));
+   if(name==='health_search')await input.fill(value);else await input.setChecked(checked);
+  };
   const clear=()=>page.locator('[data-health-validation-clear]').click();
   assert.equal(await visible(),3);
   await set('health_search','agata');assert.equal(await visible(),1,'Busca ignora acentos');
@@ -22,13 +25,17 @@ const selection=src.slice(src.indexOf('function refreshValidationSelection('),sr
   await clear();await set('health_search',role==='admin'?'12345678901':'456789');assert.equal(await visible(),2,'Busca CPF exibido');
   await clear();await set('health_type','dermatologico');await set('health_status','reprovado');await set('health_document','ausente');assert.equal(await visible(),1);
   await page.locator('[data-validation-notify-all]').check();assert.equal(await page.locator('[data-validation-notify-row]:checked').count(),1,'Selecionar todos só seleciona resultados filtrados');
-  await set('health_type','clinico');assert.equal(await visible(),0);assert.equal(await page.locator('[data-validation-notify-row]:checked').count(),0);assert(await page.locator('[data-health-validation-empty]').isVisible());
-  await clear();await set('health_from','2026-11-25');await set('health_to','2026-11-25');assert.equal(await visible(),1,'Período inclui todo o dia e exclui solicitações sem data');
-  await set('health_from','2026-11-29');assert.equal(await visible(),0);assert((await page.locator('[data-health-validation-count]').innerText()).includes('posterior'));
+  await set('health_type','dermatologico',false);await set('health_type','clinico');assert.equal(await visible(),0);assert.equal(await page.locator('[data-validation-notify-row]:checked').count(),0);assert(await page.locator('[data-health-validation-empty]').isVisible());
+  await clear();assert.equal(await page.locator('input[type=date]').count(),0,'Datas removidas');
+  await set('health_analysis','analisado');assert.equal(await visible(),2);
+  await set('health_status','pendente');assert.equal(await visible(),1,'Pendente já analisado');
+  assert((await page.locator('[data-health-validation-row]:not(.hidden)').innerText()).includes('Analisado em:'));
+  await set('health_analysis','aguardando_analise');assert.equal(await visible(),2,'Seleção múltipla combina andamentos');
+  await set('health_status','reprovado');assert.equal(await visible(),3,'Seleção múltipla combina resultados');
   await clear();await set('health_status','reprovado');
   await page.evaluate(html=>{document.querySelector('#admin-health-certificate-validation-panel').outerHTML=html;App.admin.applyHealthValidationFilters(true);},html);
-  assert.equal(await visible(),1,'Mantém filtros após substituir o painel ao validar');assert.equal(await page.locator('[name=health_status]').inputValue(),'reprovado');
+  assert.equal(await visible(),1,'Mantém filtros após substituir o painel ao validar');assert(await page.locator('[name=health_status][value=reprovado]').isChecked());
   await clear();assert.equal(await visible(),3);assert.deepEqual(errors,[]);await page.close();
  }
- console.log('Admin e professor: filtros combinados, datas, CPF protegido, seleção e restauração OK.');
+ console.log('Admin e professor: filtros múltiplos de análise e resultado, CPF protegido, seleção e restauração OK.');
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

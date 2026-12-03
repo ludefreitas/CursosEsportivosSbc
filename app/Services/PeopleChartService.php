@@ -67,7 +67,7 @@ final class PeopleChartService
             'condition_history' => $this->rows($ids, 'SELECT entidade_id, created_at, tipo_evento, payload_json FROM logs_auditoria WHERE tipo_entidade="pessoas" AND entidade_id IN ({{ids}}) AND tipo_evento IN ("pessoa.cadastro_completo", "dependente.salvo", "dependente.atualizado", "admin.pessoa_usuario_alterados") ORDER BY created_at DESC, id DESC', 'Histórico das condições declaradas'),
             'links' => $this->rows($ids, "SELECT dependente_pessoa_id,responsavel_pessoa_id FROM vinculos_responsaveis WHERE data_fim IS NULL AND (dependente_pessoa_id IN ({{ids}}) OR responsavel_pessoa_id IN ({{ids}}))", 'Vínculos familiares'),
             'roles' => $this->includeUserRoles ? $this->rows($ids, 'SELECT p.id AS pessoa_id,pa.nome FROM pessoas p INNER JOIN contas c ON c.cpf=p.cpf INNER JOIN conta_papeis cp ON cp.conta_id=c.id INNER JOIN papeis pa ON pa.id=cp.papel_id WHERE p.id IN ({{ids}})', 'Papéis das contas') : [],
-            'certificates' => $this->rows($ids, "SELECT cp.pessoa_id,tc.slug,cp.status,cp.validade_certificado,cp.tipos_deficiencia_pcd,cp.beneficio_social,EXISTS(SELECT 1 FROM documentos_certificados dc WHERE dc.certificado_pessoa_id=cp.id) AS has_pdf FROM certificados_pessoa cp INNER JOIN tipos_certificados tc ON tc.id=cp.tipo_certificado_id WHERE cp.pessoa_id IN ({{ids}}) AND tc.slug IN ('pcd','plm','pvs') ORDER BY COALESCE(cp.updated_at,cp.created_at) DESC,cp.id DESC", 'Certificados das condições'),
+            'certificates' => $this->rows($ids, "SELECT cp.id,cp.created_at,cp.validado_em,cp.pessoa_id,tc.slug,cp.status,cp.validade_certificado,cp.tipos_deficiencia_pcd,cp.beneficio_social,EXISTS(SELECT 1 FROM documentos_certificados dc WHERE dc.certificado_pessoa_id=cp.id) AS has_pdf FROM certificados_pessoa cp INNER JOIN tipos_certificados tc ON tc.id=cp.tipo_certificado_id WHERE cp.pessoa_id IN ({{ids}}) AND tc.slug IN ('pcd','plm','pvs') ORDER BY COALESCE(cp.updated_at,cp.created_at) DESC,cp.id DESC", 'Certificados das condições'),
             'health' => $this->rows($ids, 'SELECT * FROM atestados_saude WHERE pessoa_id IN ({{ids}}) ORDER BY id DESC', 'Atestados internos'),
             'imported' => $this->rows($ids, "SELECT p.id AS pessoa_id,a.tipo_atestado,a.validade_certificado,a.data_emissao FROM atestados_saude_importados a INNER JOIN pessoas p ON p.cpf=a.cpf WHERE p.id IN ({{ids}}) AND a.status_importacao='ativo'", 'Atestados importados'),
             'parq' => $this->rows($ids, 'SELECT pessoa_id,tem_resposta_positiva,vence_em,renovar_em FROM questionarios_par_q WHERE pessoa_id IN ({{ids}})', 'PAR-Q'),
@@ -78,6 +78,8 @@ final class PeopleChartService
             'evaluations' => $this->rows($ids, 'SELECT pessoa_id,situacao FROM avaliacoes_fisicas WHERE pessoa_id IN ({{ids}}) ORDER BY data_avaliacao DESC,id DESC', 'Avaliações físicas'),
             'levels' => $this->rows($ids, "SELECT cn.pessoa_id,n.nome FROM certificados_nivel_modalidade cn INNER JOIN niveis_modalidade n ON n.id=cn.nivel_modalidade_id WHERE cn.pessoa_id IN ({{ids}}) AND cn.status='ativo'", 'Níveis de modalidade'),
         ];
+        $related['certificates'] = ValidationAnalysisService::enrich($this->db(), $related['certificates'], 'certificados_pessoa');
+        $related['health'] = ValidationAnalysisService::enrich($this->db(), $related['health'], 'atestados_saude');
         return $this->compile($people, $related, $filters, $today);
     }
 
@@ -191,6 +193,7 @@ final class PeopleChartService
             foreach ($related[$kind] as $row) $this->add($counts[$kind], $statusLabels[$row['status']] ?? $row['status'], (int) $row['total']);
         }
         $certificateCounts = ['pcd'=>[], 'plm'=>[], 'pvs'=>[]];
+        $analysisCounts = array_fill_keys(['pcd', 'plm', 'pvs'], []);
         $conditionHistory = ConditionDeclarationHistoryService::summarize($related['condition_history']);
         $uncheckedConditions = array_fill_keys(['PCD', 'PLM', 'PVS'], 0);
         $uncheckedMonths = [];
@@ -225,6 +228,9 @@ final class PeopleChartService
                 $certificate = $certificates[$id][$condition] ?? null;
                 $state = $certificate === null || empty($certificate['has_pdf']) ? 'Sem documentação' : $this->certificateState($certificate['status'], $certificate['validade_certificado'], $today, true);
                 $this->add($certificateCounts[$condition], $state);
+                $analysis = $certificate === null || empty($certificate['has_pdf']) ? 'Sem documentação'
+                    : (($certificate['analise_status'] ?? '') === 'analisado' ? 'Analisado' : 'Aguardando análise');
+                $this->add($analysisCounts[$condition], $analysis);
                 if ($condition === 'pcd' && $certificate) {
                     $types = json_decode((string) $certificate['tipos_deficiencia_pcd'], true);
                     $typeLabels = ['auditiva'=>'Auditiva','visual'=>'Visual','intelectual'=>'Intelectual','fisica'=>'Física','autismo'=>'Autismo','tea'=>'TEA (Transtorno do Espectro Autista)'];
@@ -348,6 +354,11 @@ final class PeopleChartService
         foreach ($certificateCounts as $condition => $values) {
             $slides[] = $this->slide('certificate_' . $condition, 'Documentação ' . strtoupper($condition), 'Situação do certificado mais recente das pessoas que declararam esta condição.', $values, array_sum($values), 'pessoas');
         }
+        foreach ($analysisCounts as $condition => $values) {
+            $slides[] = $this->slide('certificate_analysis_' . $condition, 'Andamento da análise ' . strtoupper($condition),
+                'Pessoas que declaram esta condição, considerando o certificado mais recente. Analisado inclui resultado pendente. Novo envio volta para aguardando análise; notificações não alteram o andamento. Sem documentação é apresentado separadamente.',
+                $values, array_sum($values), 'pessoas');
+        }
         $slides = array_merge($slides, $this->healthDetailSlides($health));
         $filterLabels = [];
         foreach (['from'=>'Cadastro a partir de','to'=>'Cadastro até','age_min'=>'Idade mínima','age_max'=>'Idade máxima','city'=>'Cidade','neighborhood'=>'Bairro','sex'=>'Sexo','complete'=>'Cadastro completo','condition'=>'Condição','account'=>'Conta'] as $key => $label) {
@@ -375,7 +386,7 @@ final class PeopleChartService
         $slides = [];
         $locations = ['servico_publico'=>'Serviço público','clinica_particular'=>'Clínica particular','clinica_convenio'=>'Clínica de convênio'];
         foreach (['clinico'=>'clínicos','dermatologico'=>'dermatológicos'] as $type => $name) {
-            $counts = array_fill_keys(['location','term','issued','review','delay','fields','imported_issued'], []);
+            $counts = array_fill_keys(['location','term','issued','review','analysis','delay','fields','imported_issued'], []);
             $counts['location'] = array_fill_keys(array_values($locations), 0);
             $counts['location']['Local não informado'] = 0;
             foreach (['CRM do médico','Local do atendimento','Emissão declarada','Emissão validada','Prazo em meses','Data de vencimento','Data da análise','Observação do envio','Observação da análise'] as $field) $counts['fields'][$field . ' informado'] = 0;
@@ -398,17 +409,19 @@ final class PeopleChartService
                 $month = substr((string) $issue, 0, 7);
                 $this->add($counts['issued'], preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month) ? $month : 'Emissão não informada');
                 $this->add($counts['review'], ['validado'=>'Validado','reprovado'=>'Reprovado','pendente'=>'Pendente'][$internal['status_validacao']] ?? 'Não informado');
-                $created = $internal['created_at'] ?? '';
-                $validated = $internal['validado_em'] ?? '';
-                $delay = 'Sem data de análise registrada';
-                if ($created && $validated) {
+                $analyzed = ($internal['analise_status'] ?? '') === 'analisado';
+                $this->add($counts['analysis'], $analyzed ? 'Analisado' : 'Aguardando análise');
+                $created = $internal['analise_enviado_em'] ?? '';
+                $validated = $internal['analisado_em'] ?? '';
+                $delay = $analyzed ? 'Sem data de análise registrada' : 'Aguardando análise';
+                if ($analyzed && $created && $validated) {
                     try {
                         $days = (int) (new DateTimeImmutable($created))->diff(new DateTimeImmutable($validated))->format('%r%a');
                         $delay = $days < 0 ? 'Datas de análise inconsistentes' : ($days === 0 ? 'No mesmo dia' : ($days <= 7 ? 'Em 1 a 7 dias' : ($days <= 30 ? 'Em 8 a 30 dias' : 'Após 30 dias')));
                     } catch (\Exception) { $delay = 'Datas de análise inconsistentes'; }
                 }
                 $this->add($counts['delay'], $delay);
-                foreach (['CRM do médico'=>'crm_medico','Local do atendimento'=>'local_atendimento','Emissão declarada'=>'data_emissao','Emissão validada'=>'data_emissao_validada','Prazo em meses'=>'validade_meses','Data de vencimento'=>'validade_certificado','Data da análise'=>'validado_em','Observação do envio'=>'observacoes','Observação da análise'=>'observacao_validacao'] as $label => $field) {
+                foreach (['CRM do médico'=>'crm_medico','Local do atendimento'=>'local_atendimento','Emissão declarada'=>'data_emissao','Emissão validada'=>'data_emissao_validada','Prazo em meses'=>'validade_meses','Data de vencimento'=>'validade_certificado','Data da análise'=>'analisado_em','Observação do envio'=>'observacoes','Observação da análise'=>'observacao_validacao'] as $label => $field) {
                     if (trim((string) ($internal[$field] ?? '')) !== '') $this->add($counts['fields'], $label . ' informado');
                 }
             }
@@ -416,8 +429,9 @@ final class PeopleChartService
                 'location'=>['Local do atendimento','Serviço público, clínica particular ou clínica de convênio. Importações não possuem esse campo.'],
                 'term'=>['Prazo de validade definido','Prazo em meses registrado durante a validação, separado da data de vencimento.'],
                 'issued'=>['Mês de emissão','Prioriza a emissão validada e utiliza a declarada quando não há validação.'],
-                'review'=>['Análise dos documentos enviados','Status do documento interno, mesmo quando existe importação ativa com validade maior.'],
-                'delay'=>['Tempo até a análise','Dias corridos entre o envio e a data de análise registrada.'],
+                'review'=>['Resultado da validação','Resultado do documento interno, separado do andamento da análise, mesmo quando existe importação ativa com validade maior.'],
+                'analysis'=>['Andamento da análise','Analisado inclui resultado pendente. Um novo envio retorna para aguardando análise; notificações não alteram o andamento. Importações não entram nesta fila.'],
+                'delay'=>['Tempo até a análise','Dias corridos entre o último envio ou atualização e a última análise registrada, inclusive quando o resultado permanece pendente. Aguardando análise e datas desconhecidas aparecem separadamente. O período dos filtros refere-se ao cadastro da pessoa.'],
                 'fields'=>['Preenchimento dos dados','Quantidade com cada campo preenchido. CRM e textos das observações são contabilizados sem exposição do conteúdo.'],
                 'imported_issued'=>['Emissão dos registros importados','Mês de emissão dos atestados importados ativos. Importações substituídas são desconsideradas.'],
             ];

@@ -8,6 +8,25 @@ $correctionToken = IdentityCorrectionService::token();
     data-correction-review-url="<?php echo e(url('/admin/correcao-de-dados/analisar')); ?>">
     <h2>Solicitações de correção de dados</h2>
     <p class="muted">Confira o documento oficial e o dado solicitado antes de editar o cadastro.</p>
+    <form class="stack-form top-gap" data-identity-correction-filter data-manual-submit="1">
+        <div class="grid-two">
+            <fieldset class="identity-correction-filter-group">
+                <legend>Status</legend>
+                <?php foreach (IdentityCorrectionService::STATUSES as $status => $statusLabel) { ?>
+                    <label class="checkbox-chip"><input type="checkbox" name="correction_status" value="<?php echo e($status); ?>"><span><?php echo e($statusLabel); ?></span></label>
+                <?php } ?>
+            </fieldset>
+            <fieldset class="identity-correction-filter-group">
+                <legend>Tipo de correção</legend>
+                <?php foreach (IdentityCorrectionService::FIELDS as $field => $fieldLabel) { ?>
+                    <label class="checkbox-chip"><input type="checkbox" name="correction_type" value="<?php echo e($field); ?>"><span><?php echo e(ucfirst($fieldLabel)); ?></span></label>
+                <?php } ?>
+            </fieldset>
+        </div>
+        <p class="muted">Selecione uma ou mais opções por grupo. Sem seleção, todas as opções do grupo são consideradas.</p>
+        <div><button type="button" class="btn btn-secondary" data-identity-correction-clear>Limpar filtros</button></div>
+    </form>
+    <p class="muted" role="status" aria-live="polite" data-identity-correction-count><?php echo count($identityCorrections); ?> solicitação(ões) na lista.</p>
     <div class="table-wrap">
         <table class="data-table admin-validation-table">
             <thead><tr><th scope="col"><span class="sr-only">Solicitação</span></th><th scope="col">Ações</th></tr></thead>
@@ -24,7 +43,8 @@ $correctionToken = IdentityCorrectionService::token();
                         ? format_cpf($correction['valor_solicitado'])
                         : date('d/m/Y', strtotime($correction['valor_solicitado']));
                     ?>
-                    <tr data-identity-correction-row="<?php echo $id; ?>" data-correction-revision="<?php echo (int) $correction['revisao']; ?>">
+                    <tr data-identity-correction-row="<?php echo $id; ?>" data-correction-revision="<?php echo (int) $correction['revisao']; ?>"
+                        data-correction-status="<?php echo e($correction['status']); ?>" data-correction-type="<?php echo e($correction['campo']); ?>">
                         <td class="responsive-table-full-cell" data-responsive-full-cell>
                             <div class="admin-validation-details">
                                 <span>Pessoa: <strong data-correction-person><?php echo e($correction['nome_completo']); ?></strong></span>
@@ -56,6 +76,7 @@ $correctionToken = IdentityCorrectionService::token();
                         </td>
                     </tr>
                 <?php } ?>
+                <tr class="hidden" data-identity-correction-empty><td colspan="2" class="muted">Nenhuma solicitação encontrada para os filtros selecionados.</td></tr>
             </tbody>
         </table>
     </div>

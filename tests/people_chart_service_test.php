@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../app/Services/ValidationAnalysisService.php';
 require_once __DIR__ . '/../app/Services/ConditionDeclarationHistoryService.php';
 require __DIR__ . '/../app/Helpers/functions.php';
 require __DIR__ . '/../app/Services/CourseEnrollmentService.php';
@@ -23,7 +24,7 @@ function peopleChartFixture(string $dsn = 'sqlite::memory:'): PDO {
         CREATE TABLE papeis(id INTEGER PRIMARY KEY,nome TEXT);
         CREATE TABLE conta_papeis(conta_id INTEGER,papel_id INTEGER);
         CREATE TABLE tipos_certificados(id INTEGER PRIMARY KEY,slug TEXT);
-        CREATE TABLE certificados_pessoa(id INTEGER PRIMARY KEY,pessoa_id INTEGER,tipo_certificado_id INTEGER,status TEXT,validade_certificado TEXT,tipos_deficiencia_pcd TEXT,beneficio_social TEXT,created_at TEXT,updated_at TEXT);
+        CREATE TABLE certificados_pessoa(id INTEGER PRIMARY KEY,pessoa_id INTEGER,tipo_certificado_id INTEGER,status TEXT,validade_certificado TEXT,tipos_deficiencia_pcd TEXT,beneficio_social TEXT,created_at TEXT,updated_at TEXT,validado_em TEXT);
         CREATE TABLE documentos_certificados(id INTEGER PRIMARY KEY,certificado_pessoa_id INTEGER);
         CREATE TABLE atestados_saude(id INTEGER PRIMARY KEY,pessoa_id INTEGER,tipo_atestado TEXT,status_validacao TEXT,validade_certificado TEXT,local_atendimento TEXT,validade_meses INTEGER,data_emissao TEXT,data_emissao_validada TEXT,crm_medico TEXT,created_at TEXT,validado_em TEXT,observacoes TEXT,observacao_validacao TEXT);
         CREATE TABLE atestados_saude_importados(pessoa_id INTEGER,cpf TEXT,tipo_atestado TEXT,validade_certificado TEXT,status_importacao TEXT,data_emissao TEXT);
@@ -51,7 +52,7 @@ function peopleChartFixture(string $dsn = 'sqlite::memory:'): PDO {
         INSERT INTO papeis VALUES (1,'Professor'),(2,'Administrador');
         INSERT INTO conta_papeis VALUES (101,1),(101,2);
         INSERT INTO tipos_certificados VALUES (1,'pcd'),(2,'plm'),(3,'pvs');
-        INSERT INTO certificados_pessoa VALUES
+        INSERT INTO certificados_pessoa(id,pessoa_id,tipo_certificado_id,status,validade_certificado,tipos_deficiencia_pcd,beneficio_social,created_at,updated_at) VALUES
         (1,1,1,'reprovado',NULL,'[]','','2025-01-01',NULL),
         (2,1,1,'validado','2099-01-01','[]','','2026-01-01',NULL),
         (3,1,2,'validado_parcial','2000-01-01','[]','','2026-01-01',NULL),

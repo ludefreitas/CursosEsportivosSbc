@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../app/Services/ValidationAnalysisService.php';
 require_once __DIR__ . '/../app/Services/ConditionDeclarationHistoryService.php';
 require __DIR__ . '/../app/Helpers/functions.php';
 require __DIR__ . '/../app/Core/Database.php';

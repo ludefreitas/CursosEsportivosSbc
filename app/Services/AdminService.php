@@ -767,12 +767,18 @@ class AdminService
     }
 
     /**
-     * Lista condicoes declaradas que ainda dependem de documentação ou validação.
+     * Separa o andamento da análise do resultado usando a trilha de auditoria.
      */
-    public function listPeopleRequiringConditionValidation(string $search = '', array $conditions = [], array $statuses = [], array $documentation = [], bool $requireFilters = false): array
+    private function withValidationAnalysis(array $certificates, string $entity): array
+    {
+        return ValidationAnalysisService::enrich(Database::connection(), $certificates, $entity);
+    }
+
+    /** Lista condições declaradas que ainda dependem de documentação ou validação. */
+    public function listPeopleRequiringConditionValidation(string $search = '', array $conditions = [], array $statuses = [], array $documentation = [], bool $requireFilters = false, array $analysisStatuses = []): array
     {
         $search = trim($search);
-        if ($requireFilters && $search === '' && $conditions === [] && $statuses === [] && $documentation === []) {
+        if ($requireFilters && $search === '' && $conditions === [] && $statuses === [] && $documentation === [] && $analysisStatuses === []) {
             return [];
         }
         $pdo = Database::connection();
@@ -864,7 +870,7 @@ class AdminService
             ORDER BY cp.pessoa_id ASC, tc.slug ASC, cp.updated_at DESC, cp.created_at DESC, cp.id DESC
         ');
         $stmtCertificates->execute($personIds);
-        $certificateRows = $stmtCertificates->fetchAll(PDO::FETCH_ASSOC);
+        $certificateRows = $this->withValidationAnalysis($stmtCertificates->fetchAll(PDO::FETCH_ASSOC), 'certificados_pessoa');
 
         $latestCertificates = [];
         $certificateIds = [];
@@ -879,6 +885,27 @@ class AdminService
 
             $latestCertificates[$personId][$slug] = $certificate;
             $certificateIds[] = (int) $certificate['id'];
+        }
+
+        // Consulta o histórico em lote para evitar uma consulta por condição.
+        $statusDates = [];
+        if ($certificateIds !== []) {
+            $statusPlaceholders = implode(', ', array_fill(0, count($certificateIds), '?'));
+            $stmtStatusDates = $pdo->prepare('SELECT entidade_id, tipo_evento, payload_json, created_at
+                FROM logs_auditoria
+                WHERE tipo_entidade = "certificados_pessoa" AND entidade_id IN (' . $statusPlaceholders . ')
+                  AND tipo_evento IN ("certificado.validacao_admin_atualizada", "certificado.documentacao_substituida")
+                ORDER BY created_at DESC, id DESC');
+            $stmtStatusDates->execute($certificateIds);
+            foreach ($stmtStatusDates->fetchAll(PDO::FETCH_ASSOC) as $event) {
+                $payload = json_decode((string) ($event['payload_json'] ?? ''), true);
+                $eventStatus = $event['tipo_evento'] === 'certificado.documentacao_substituida'
+                    ? 'pendente' : (string) ($payload['status'] ?? '');
+                $eventCertificateId = (int) $event['entidade_id'];
+                if ($eventStatus !== '' && !isset($statusDates[$eventCertificateId][$eventStatus])) {
+                    $statusDates[$eventCertificateId][$eventStatus] = $event['created_at'];
+                }
+            }
         }
 
         $documentsByCertificate = [];
@@ -937,6 +964,8 @@ class AdminService
                     continue;
                 }
 
+                $analysisStatus = $isUnchecked ? 'nao_se_aplica' : ($certificate['analise_status'] ?? 'aguardando_analise');
+                if ($analysisStatuses !== [] && !in_array($analysisStatus, $analysisStatuses, true)) continue;
                 $filterStatus = $status !== '' ? $status : 'pendente';
                 if ($statuses !== [] && !in_array($filterStatus, $statuses, true)) continue;
                 $rows[] = [
@@ -949,7 +978,17 @@ class AdminService
                     'condicao_slug' => $slug,
                     'condicao_label' => $meta['label'],
                     'certificado_id' => $certificate['id'] ?? null,
-                    'certificado_status' => $status,
+                    'certificado_status' => $filterStatus,
+                    'analise_status' => $analysisStatus,
+                    'analisado_em' => $isUnchecked ? null : ($certificate['analisado_em'] ?? null),
+                    'observacao_validacao' => $certificate['observacao_validacao'] ?? null,
+                    'status_atribuido_em' => $isUnchecked
+                        ? (!empty($lastConditionChange[$personId][$slug]['desmarcada']) ? $lastConditionChange[$personId][$slug]['data'] : null)
+                        : ($statusDates[(int) ($certificate['id'] ?? 0)][$filterStatus]
+                            ?? ($filterStatus !== 'pendente' ? ($certificate['validado_em'] ?? null) : null)
+                            ?? ($filterStatus === 'pendente'
+                                ? ($certificate ? ($certificate['created_at'] ?? null) : ($declarationDates[$personId][$slug] ?? null))
+                                : null)),
                     'desmarcado_em' => $isUnchecked && !empty($lastConditionChange[$personId][$slug]['desmarcada']) ? $lastConditionChange[$personId][$slug]['data'] : null,
                     'solicitado_em' => $certificate['created_at'] ?? $declarationDates[$personId][$slug] ?? null,
                     'status_ordenacao' => $isUnchecked ? 'desmarcada' : $this->resolveConditionValidationSortStatus($certificate, $documents),
@@ -1066,6 +1105,7 @@ class AdminService
         }
 
         $certificate = $this->findLatestConditionCertificate($pdo, $personId, $conditionSlug);
+        if ($certificate) $certificate = $this->withValidationAnalysis([$certificate], 'certificados_pessoa')[0];
         $person['numero_nis'] = $conditionSlug === 'pvs'
             ? (string) ($certificate['numero_nis'] ?? '')
             : '';
@@ -1132,8 +1172,8 @@ class AdminService
         }
         $issueDateForStorage = $isValidated ? $issueDate : (string) ($certificate['data_emissao'] ?? '');
 
-        if (in_array($status, ['reprovado', 'validado_parcial'], true) && $validationNote === '') {
-            throw new RuntimeException('Ao reprovar ou validar parcialmente o certificado, informe a observação explicando a decisão.');
+        if (in_array($status, ['pendente', 'reprovado', 'validado_parcial'], true) && $validationNote === '') {
+            throw new RuntimeException('Informe uma observação explicando a pendência, reprovação ou validação parcial.');
         }
 
         if (in_array($conditionSlug, ['pcd', 'plm'], true) && in_array($status, ['validado', 'validado_parcial'], true) && $validatedCidCode === '') {
@@ -1211,6 +1251,8 @@ class AdminService
                 a.crm_medico,
                 a.local_atendimento,
                 a.status_validacao,
+                a.validado_em,
+                a.observacao_validacao,
                 a.created_at,
                 a.updated_at,
                 COALESCE((
@@ -1245,6 +1287,7 @@ class AdminService
             ORDER BY a.updated_at DESC, a.created_at DESC, a.id DESC
         ')->fetchAll(PDO::FETCH_ASSOC);
 
+        $rows = $this->withValidationAnalysis($rows, 'atestados_saude');
         foreach ($rows as $index => $row) {
             $rows[$index]['tipo_label'] = self::HEALTH_CERTIFICATE_TYPES[(string) ($row['tipo_atestado'] ?? '')] ?? 'Atestado';
             $rows[$index]['pendencia_validacao'] = $this->buildHealthCertificateValidationPendingReason($row);
@@ -1299,6 +1342,7 @@ class AdminService
         if (!$certificate) {
             throw new RuntimeException('Não existe atestado enviado para essa pessoa nesse tipo ainda.');
         }
+        $certificate = $this->withValidationAnalysis([$certificate], 'atestados_saude')[0];
 
         return [
             'person' => [
@@ -1347,8 +1391,8 @@ class AdminService
             throw new RuntimeException('Selecione um prazo de validade em meses válido para o atestado.');
         }
 
-        if ($status === 'reprovado' && $validationNote === '') {
-            throw new RuntimeException('Ao reprovar um atestado, informe o motivo da reprovacao.');
+        if (in_array($status, ['pendente', 'reprovado'], true) && $validationNote === '') {
+            throw new RuntimeException('Informe uma observação explicando a pendência ou reprovação do atestado.');
         }
 
         $validityDate = null;

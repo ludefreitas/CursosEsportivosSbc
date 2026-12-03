@@ -37,7 +37,8 @@ foreach ($selectedDisabilityTypes as $selectedType) {
         <p><strong>CPF:</strong> <?php echo e(!empty($professorView) ? format_cpf_professor((string) ($person['cpf'] ?? '')) : format_cpf((string) ($person['cpf'] ?? ''))); ?></p>
         <p><strong>Responsável:</strong> <?php echo e((string) (($person['nome_responsavel'] ?? '') !== '' ? $person['nome_responsavel'] : '-')); ?></p>
         <p><strong>Condição:</strong> <?php echo e((string) ($condition['label'] ?? '-')); ?><?php if ((string) ($condition['slug'] ?? '') === 'pvs') { ?> · <strong>NIS:</strong> <?php echo e(trim((string) ($person['numero_nis'] ?? '')) !== '' ? (string) $person['numero_nis'] : 'Não informado'); ?><?php } ?></p>
-        <p><strong>Status atual:</strong> <?php echo e((string) ($certificate['status'] ?? 'Sem certificado enviado')); ?></p>
+        <?php $analysisCertificate = $certificate ?? []; require __DIR__ . '/validation_analysis_summary.php'; ?>
+        <p><strong>Resultado atual:</strong> <?php echo e(['pendente' => 'Pendente', 'validado' => 'Validado', 'validado_parcial' => 'Validado parcialmente', 'reprovado' => 'Reprovado'][$certificate['status'] ?? 'pendente'] ?? 'Não informado'); ?></p>
         <p><strong>Última atualização da condição:</strong>
             <?php if (!empty($certificate['ultima_atualizacao_pessoa_id'])) { ?>
                 <?php echo e((string) ($certificate['ultima_atualizacao_pessoa_nome'] ?? 'Pessoa não identificada')); ?>
@@ -80,6 +81,7 @@ foreach ($selectedDisabilityTypes as $selectedType) {
         <?php } ?>
     </div>
 
+    <p class="muted">Ao salvar, o documento será marcado como analisado, inclusive se o resultado continuar pendente. Um novo envio volta para aguardando análise.</p>
     <form method="POST" action="<?php echo e(url(!empty($professorView) ? '/professor/certificados/validacao/salvar' : '/admin/certificados/validacao/salvar')); ?>" class="stack-form" id="admin-condition-validation-form" data-manual-submit="1">
         <?php if (!empty($internView)) { ?><fieldset disabled><?php } ?>
         <input type="hidden" name="person_id" value="<?php echo e((string) ($person['id'] ?? '0')); ?>">
@@ -87,7 +89,7 @@ foreach ($selectedDisabilityTypes as $selectedType) {
 
         <div class="grid-two">
             <label>
-                <span>Status do certificado <button type="button" class="field-help-button" aria-label="Ajuda sobre status do certificado" data-field-help-message="Selecione Validado quando toda a documentação comprovar a condição. Use Validado parcial quando houver alguma limitação ou pendência descrita na observação. Use Reprovado quando os documentos não comprovarem a condição.">?</button></span>
+                <span>Resultado da validação <button type="button" class="field-help-button" aria-label="Ajuda sobre status do certificado" data-field-help-message="Selecione Validado quando toda a documentação comprovar a condição. Use Validado parcial quando houver alguma limitação ou pendência descrita na observação. Use Reprovado quando os documentos não comprovarem a condição.">?</button></span>
                 <select name="status" id="admin-condition-validation-status" <?php echo $documents === [] ? 'disabled' : ''; ?> required>
                     <option value="pendente" <?php echo $currentStatus === 'pendente' ? 'selected' : ''; ?>>Pendente</option>
                     <option value="reprovado" <?php echo $currentStatus === 'reprovado' ? 'selected' : ''; ?>>Reprovado</option>
@@ -126,8 +128,8 @@ foreach ($selectedDisabilityTypes as $selectedType) {
 
         <label>
             <span>Observação da validação / reprovação</span>
-            <textarea name="observacao_validacao" id="admin-condition-validation-note" rows="4" placeholder="Explique a decisão tomada nesta validação." <?php echo $documents === [] ? 'disabled' : ''; ?>><?php echo e($currentValidationNote); ?></textarea>
-            <small class="muted">Ao marcar como reprovado ou validado parcial, esta observação passa a ser obrigatória.</small>
+            <textarea name="observacao_validacao" id="admin-condition-validation-note" rows="4" placeholder="Explique a decisão e, se houver, o que falta para validar." <?php echo $documents === [] ? 'disabled' : ''; ?>><?php echo e($currentValidationNote); ?></textarea>
+            <small class="muted">Ao manter pendente, reprovar ou validar parcialmente, explique o que falta ou o motivo da decisão.</small>
         </label>
 
         <?php if ($documents === []) { ?>
@@ -137,7 +139,7 @@ foreach ($selectedDisabilityTypes as $selectedType) {
         <?php if (!empty($internView)) { ?></fieldset><?php } ?>
         <div class="popup-builder-actions">
             <button type="button" class="btn btn-secondary" id="admin-condition-validation-cancel">Fechar/Cancelar</button>
-            <?php if (empty($internView)) { ?><button type="submit" class="btn btn-primary" <?php echo $documents === [] ? 'disabled' : ''; ?>>Salvar validação</button><?php } ?>
+            <?php if (empty($internView)) { ?><button type="submit" class="btn btn-primary" <?php echo $documents === [] ? 'disabled' : ''; ?>>Salvar análise</button><?php } ?>
         </div>
     </form>
 </div>

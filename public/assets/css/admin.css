@@ -2479,3 +2479,12 @@
 @media (max-width: 760px) {
     .condition-validation-filter-row { grid-template-columns: minmax(0, 1fr); }
 }
+
+.health-validation-filter-group,
+.identity-correction-filter-group { min-width: 0; margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+.health-validation-filter-group legend,
+.identity-correction-filter-group legend { font-weight: 700; }
+.stack-form .health-validation-filter-group .checkbox-chip,
+.stack-form .identity-correction-filter-group .checkbox-chip { display: flex; flex-direction: row; align-items: center; gap: 8px; margin: 6px 0; padding: 8px 10px; }
+.stack-form .health-validation-filter-group input,
+.stack-form .identity-correction-filter-group input { width: auto; margin: 0; }

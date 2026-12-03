@@ -4,19 +4,29 @@ $healthCertificateValidationRows = $healthCertificateValidationRows ?? [];
 
 <article class="content-card top-gap" id="admin-health-certificate-validation-panel">
     <h2>Atestados de saúde para validar</h2>
-    <p class="muted">Esta fila mostra os atestados clínicos e dermatológicos enviados pelos usuários e dependentes que ainda aguardam análise administrativa.</p>
+    <p class="muted">Esta fila mostra os atestados clínicos e dermatológicos enviados pelos usuários e dependentes que ainda precisam de validação administrativa.</p>
 
     <form class="stack-form top-gap" data-health-validation-filter data-manual-submit="1">
         <label><span>Buscar por nome, CPF exibido, responsável ou CRM</span><input type="search" name="health_search" placeholder="Digite para filtrar a lista" autocomplete="off"></label>
-        <div class="grid-three">
-            <label><span>Tipo de atestado</span><select name="health_type"><option value="">Todos os tipos</option><option value="clinico">Clínico</option><option value="dermatologico">Dermatológico</option></select></label>
-            <label><span>Status</span><select name="health_status"><option value="">Todos os status</option><option value="pendente">Pendente</option><option value="reprovado">Reprovado</option></select></label>
-            <label><span>Documento</span><select name="health_document"><option value="">Todos</option><option value="enviado">Com arquivo anexado</option><option value="ausente">Sem arquivo anexado</option></select></label>
-        </div>
         <div class="grid-two">
-            <label><span>Solicitação de validação — de</span><input type="date" name="health_from"></label>
-            <label><span>Solicitação de validação — até</span><input type="date" name="health_to"></label>
+            <fieldset class="health-validation-filter-group"><legend>Tipo de atestado</legend>
+                <label class="checkbox-chip"><input type="checkbox" name="health_type" value="clinico"><span>Clínico</span></label>
+                <label class="checkbox-chip"><input type="checkbox" name="health_type" value="dermatologico"><span>Dermatológico</span></label>
+            </fieldset>
+            <fieldset class="health-validation-filter-group"><legend>Resultado da validação</legend>
+                <label class="checkbox-chip"><input type="checkbox" name="health_status" value="pendente"><span>Pendente</span></label>
+                <label class="checkbox-chip"><input type="checkbox" name="health_status" value="reprovado"><span>Reprovado</span></label>
+            </fieldset>
+            <fieldset class="health-validation-filter-group"><legend>Análise</legend>
+                <label class="checkbox-chip"><input type="checkbox" name="health_analysis" value="aguardando_analise"><span>Aguardando análise</span></label>
+                <label class="checkbox-chip"><input type="checkbox" name="health_analysis" value="analisado"><span>Analisado</span></label>
+            </fieldset>
+            <fieldset class="health-validation-filter-group"><legend>Documento</legend>
+                <label class="checkbox-chip"><input type="checkbox" name="health_document" value="enviado"><span>Com arquivo anexado</span></label>
+                <label class="checkbox-chip"><input type="checkbox" name="health_document" value="ausente"><span>Sem arquivo anexado</span></label>
+            </fieldset>
         </div>
+        <p class="muted">Selecione uma ou mais opções por grupo. Sem seleção, todas as opções do grupo são consideradas.</p>
         <div><button type="button" class="btn btn-secondary" data-health-validation-clear>Limpar filtros</button></div>
     </form>
     <p class="muted" role="status" aria-live="polite" data-health-validation-count><?php echo count($healthCertificateValidationRows); ?> atestado(s) na lista.</p>
@@ -53,9 +63,9 @@ $healthCertificateValidationRows = $healthCertificateValidationRows ?? [];
                     <tr data-health-validation-row
                         data-health-search="<?php echo e(implode(' ', [(string) ($row['nome_completo'] ?? ''), $filterCpf, preg_replace('/\D+/', '', $filterCpf), (string) ($row['nome_responsavel'] ?? ''), (string) ($row['crm_medico'] ?? '')])); ?>"
                         data-health-type="<?php echo e((string) ($row['tipo_atestado'] ?? '')); ?>"
+                        data-health-analysis="<?php echo e($row['analise_status'] ?? 'aguardando_analise'); ?>"
                         data-health-status="<?php echo e((string) ($row['status_validacao'] ?? 'pendente')); ?>"
-                        data-health-document="<?php echo !empty($row['caminho_arquivo']) ? 'enviado' : 'ausente'; ?>"
-                        data-health-date="<?php echo e(substr((string) ($row['solicitado_em'] ?? ''), 0, 10)); ?>">
+                        data-health-document="<?php echo !empty($row['caminho_arquivo']) ? 'enviado' : 'ausente'; ?>">
                         <td class="responsive-table-full-cell" data-responsive-full-cell>
                             <label class="checkbox-chip"><span>Selecionar</span><input type="checkbox" data-validation-notify-row value="<?php echo e((string) $row['id']); ?>"
                                 data-validation-notify-label="<?php echo e($row['nome_completo'] . ' · ' . $row['tipo_label']); ?>"
@@ -77,7 +87,11 @@ $healthCertificateValidationRows = $healthCertificateValidationRows ?? [];
                                     : 'Data não registrada'; ?></strong></span>
                                 <span>CRM: <strong><?php echo e((string) (($row['crm_medico'] ?? '') !== '' ? $row['crm_medico'] : '-')); ?></strong></span>
                                 <span>Atendimento: <strong><?php echo e((string) ($row['local_atendimento_label'] ?? '-')); ?></strong></span>
-                                <span>Status: <strong><?php echo e(ucfirst((string) ($row['status_validacao'] ?? 'pendente'))); ?></strong></span>
+                                <?php $analysisCertificate = $row; require __DIR__ . '/validation_analysis_summary.php'; ?>
+                                <?php if (($row['analise_status'] ?? '') === 'analisado' && !empty($row['observacao_validacao'])) { ?>
+                                    <span>Observação da análise: <strong><?php echo e((string) $row['observacao_validacao']); ?></strong></span>
+                                <?php } ?>
+                                <span>Resultado da validação: <strong><?php echo e(ucfirst((string) ($row['status_validacao'] ?? 'pendente'))); ?></strong></span>
                                 <span>Pendência: <strong><?php echo e((string) ($row['pendencia_validacao'] ?? '')); ?></strong></span>
                             </div>
                         </td>

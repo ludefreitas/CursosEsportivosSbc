@@ -70,6 +70,11 @@ const panel = execFileSync('php', ['-r',
         await page.locator('[name="validation_statuses[]"][value=pendente]').check();
         await page.waitForFunction(() => window.jQuery.active === 0);
         assert.equal(requests.at(-1)['validation_statuses[]'], 'pendente');
+        await page.locator('[name="validation_analysis[]"][value=analisado]').check();
+        await page.waitForFunction(() => window.jQuery.active === 0);
+        assert.equal(requests.at(-1)['validation_analysis[]'], 'analisado');
+        await page.locator('[name="validation_analysis[]"][value=analisado]').uncheck();
+        await page.waitForFunction(() => window.jQuery.active === 0);
         const boxes = page.locator('.condition-validation-filter-row fieldset');
         const conditionBox = await boxes.nth(0).boundingBox();
         const statusBox = await boxes.nth(1).boundingBox();

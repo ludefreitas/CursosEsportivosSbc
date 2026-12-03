@@ -24,7 +24,8 @@ $currentValidationNote = (string) ($certificate['observacao_validacao'] ?? '');
         <p><strong>CPF:</strong> <?php echo e(!empty($professorView) ? format_cpf_professor((string) ($person['cpf'] ?? '')) : format_cpf((string) ($person['cpf'] ?? ''))); ?></p>
         <p><strong>Responsável:</strong> <?php echo e((string) (($person['nome_responsavel'] ?? '') !== '' ? $person['nome_responsavel'] : '-')); ?></p>
         <p><strong>Tipo de atestado:</strong> <?php echo e((string) ($certificateType['label'] ?? '-')); ?></p>
-        <p><strong>Status atual:</strong> <?php echo e(ucfirst((string) ($certificate['status_validacao'] ?? 'pendente'))); ?></p>
+        <?php $analysisCertificate = $certificate ?? []; require __DIR__ . '/validation_analysis_summary.php'; ?>
+        <p><strong>Resultado atual:</strong> <?php echo e(ucfirst((string) ($certificate['status_validacao'] ?? 'pendente'))); ?></p>
         <p><strong>Data de emissão declarada:</strong> <?php echo e(!empty($certificate['data_emissao']) ? date('d/m/Y', strtotime((string) $certificate['data_emissao'])) : '-'); ?></p>
         <p><strong>CRM do médico:</strong> <?php echo e((string) (($certificate['crm_medico'] ?? '') !== '' ? $certificate['crm_medico'] : '-')); ?></p>
         <p><strong>Local do atendimento:</strong> <?php echo e((string) $serviceLocationLabel); ?></p>
@@ -44,6 +45,7 @@ $currentValidationNote = (string) ($certificate['observacao_validacao'] ?? '');
         </div>
     </div>
 
+    <p class="muted">Ao salvar, o documento será marcado como analisado, inclusive se o resultado continuar pendente. Um novo envio volta para aguardando análise.</p>
     <form method="POST" action="<?php echo e(url(!empty($professorView) ? '/professor/atestados/validacao/salvar' : '/admin/atestados/validacao/salvar')); ?>" class="stack-form" id="admin-health-certificate-validation-form" data-manual-submit="1">
         <?php if (!empty($internView)) { ?><fieldset disabled><?php } ?>
         <input type="hidden" name="person_id" value="<?php echo e((string) ($person['id'] ?? '0')); ?>">
@@ -51,7 +53,7 @@ $currentValidationNote = (string) ($certificate['observacao_validacao'] ?? '');
 
         <div class="grid-two">
             <label>
-                <span>Status do atestado</span>
+                <span>Resultado da validação</span>
                 <select name="status" id="admin-health-certificate-validation-status" required>
                     <option value="pendente" <?php echo $currentStatus === 'pendente' ? 'selected' : ''; ?>>Pendente</option>
                     <option value="reprovado" <?php echo $currentStatus === 'reprovado' ? 'selected' : ''; ?>>Reprovado</option>
@@ -80,14 +82,14 @@ $currentValidationNote = (string) ($certificate['observacao_validacao'] ?? '');
 
         <label>
             <span>Observação da validação</span>
-            <textarea name="observacao_validacao" id="admin-health-certificate-validation-note" rows="4" placeholder="Explique a decisão tomada nesta validação."><?php echo e($currentValidationNote); ?></textarea>
-            <small class="muted">Ao reprovar um atestado, informe o motivo para orientar o novo envio.</small>
+            <textarea name="observacao_validacao" id="admin-health-certificate-validation-note" rows="4" placeholder="Explique a decisão e, se houver, o que falta para validar."><?php echo e($currentValidationNote); ?></textarea>
+            <small class="muted">Ao manter pendente ou reprovar, explique o que falta para orientar o novo envio.</small>
         </label>
 
         <?php if (!empty($internView)) { ?></fieldset><?php } ?>
         <div class="popup-builder-actions">
             <button type="button" class="btn btn-secondary" id="admin-health-certificate-validation-cancel">Fechar/Cancelar</button>
-            <?php if (empty($internView)) { ?><button type="submit" class="btn btn-primary">Salvar validação</button><?php } ?>
+            <?php if (empty($internView)) { ?><button type="submit" class="btn btn-primary">Salvar análise</button><?php } ?>
         </div>
     </form>
 </div>
