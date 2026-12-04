@@ -2082,8 +2082,9 @@
         iniciarNotificacoesUsuario: function () {
             function formatDate(value) {
                 if (!value) return '';
-                const date = new Date(String(value).replace(' ', 'T'));
-                return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+                const raw = String(value || '').trim();
+                const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?$/);
+                return match ? match[3] + '/' + match[2] + '/' + match[1] + ' ' + match[4] + ':' + match[5] + ':' + (match[6] || '00') : raw;
             }
 
             function updateSummary(summary) {

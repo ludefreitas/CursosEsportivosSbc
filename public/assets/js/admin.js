@@ -79,6 +79,12 @@
     $(document).on('submit','[data-token-create-form]',function(event){ event.preventDefault(); if (internRestricted()) return; const data=$(this).serializeArray(); data.push({name:'turma_id',value:tokenClass.id}); $.ajax({url:App.core.buildUrl(tokenEndpoint('create')),method:'POST',dataType:'json',data:$.param(data),headers:{'X-Requested-With':'XMLHttpRequest',Accept:'application/json'}}).done(function(response){ $('#course-token-create-modal').addClass('hidden'); if(App.core&&App.core.showToast) App.core.showToast(response.message||'Token criado.'); loadTokens(); }).fail(function(xhr){ window.alert(App.core.extrairMensagemErroAjax(xhr).mensagem); }); });
     $(document).on('click','[data-token-exclude]',function(){ if (internRestricted()) return; const id=$(this).attr('data-token-exclude'); $.ajax({url:App.core.buildUrl(tokenEndpoint('exclude')),method:'POST',dataType:'json',data:{token_id:id},headers:{'X-Requested-With':'XMLHttpRequest',Accept:'application/json'}}).done(loadTokens).fail(function(xhr){window.alert(App.core.extrairMensagemErroAjax(xhr).mensagem);}); });
 
+    function formatNotificationDateTime(value) {
+        const raw = String(value || '').trim();
+        const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?$/);
+        return match ? match[3] + '/' + match[2] + '/' + match[1] + ' ' + match[4] + ':' + match[5] + ':' + (match[6] || '00') : raw;
+    }
+
     function ensureNotificationSendModal() {
         if ($('#staff-notification-modal').length) return $('#staff-notification-modal');
         const $header = $('<div>', { class: 'popup-head' }).append(
@@ -218,7 +224,7 @@
         records.forEach(function (item) {
             const $input = $('<input>', { type: 'checkbox', name: 'inscricao_ids[]', value: String(item.inscricao_id || ''), 'data-recipient-status': String(item.status || ''), 'data-recipient-responsible': String(item.responsavel_chave || ''), disabled: !item.disponivel });
             const latest = item.ultima_notificacao || null;
-            const latestText = latest ? ' · Última notificação: ' + (latest.visualizada_em ? 'visualizada em ' + String(latest.visualizada_em) : 'não visualizada') : '';
+            const latestText = latest ? ' · Última notificação: ' + (latest.visualizada_em ? 'visualizada em ' + formatNotificationDateTime(latest.visualizada_em) : 'não visualizada') : '';
             $list.append($('<label>', { class: 'staff-notification-recipient', 'data-recipient-row': '1' }).append($input, $('<span>').append($('<strong>', { text: String(item.nome || '') }), $('<small>', { text: String(item.status_label || '') + ' · Responsável: ' + String(item.responsavel || '-') + (item.disponivel ? '' : ' · ' + String(item.erro || 'Indisponível')) + latestText }))));
         });
         $batch.append($statuses, $('<p>', { class: 'muted', text: 'Revise e desmarque as inscrições que não devem receber a mensagem.' }), $list, $('<p>', { class: 'alert-inline', 'data-notification-selection-summary': '1' }));
@@ -266,8 +272,8 @@
                         const historyMeta = 'Aluno: ' + String(item.aluno_nome || '-')
                             + ' · Responsável: ' + String(item.destinatario_nome || '-')
                             + ' · Autor: ' + String(item.autor_nome || '-')
-                            + ' · Enviada em ' + String(item.created_at || '')
-                            + ' · ' + (item.visualizada_em ? 'Visualizada em ' + String(item.visualizada_em) : 'Não visualizada');
+                            + ' · Enviada em ' + formatNotificationDateTime(item.created_at)
+                            + ' · ' + (item.visualizada_em ? 'Visualizada em ' + formatNotificationDateTime(item.visualizada_em) : 'Não visualizada');
                         const $historyItem = $('<div>', { class: 'staff-notification-history-item' })
                             .append($('<p>').append($('<strong>', { text: String(item.assunto || '') })))
                             .append($('<p>', { text: String(item.mensagem || '') }))
@@ -387,16 +393,16 @@
                     const recipients = Array.isArray(item.alunos) ? item.alunos : [];
                     const meta = String(item.total_destinatarios || 0) + ' destinatário(s) · ' + String(item.total_lidas || 0) + ' lida(s)';
                     const $card = $('<article>', { class: 'sent-notification-item' })
-                        .append($('<div>', { class: 'sent-notification-head' }).append($('<div>').append($('<strong>', { text: String(item.assunto || '') }), $('<small>', { text: String(item.created_at || '') })), $('<span>', { class: 'chip', text: String(item.tipo || '') })))
+                        .append($('<div>', { class: 'sent-notification-head' }).append($('<div>').append($('<strong>', { text: String(item.assunto || '') }), $('<small>', { text: formatNotificationDateTime(item.created_at) })), $('<span>', { class: 'chip', text: String(item.tipo || '') })))
                         .append($('<p>', { text: String(item.mensagem || '') }))
                         .append($('<p>', { class: 'muted', text: 'Enviada por: ' + String(item.autor_nome || '-') + ' · ' + meta }))
                         .append($('<details>').append($('<summary>', { text: 'Destinatários (' + String(recipients.length) + ')' }), $('<p>', { text: recipients.join(' · ') || 'Nenhum destinatário.' })));
                     $list.append($card);
                     (item.entregas || []).forEach(function (delivery) {
                         $card.append($('<p>', {class: 'muted', text: 'Destinatário: ' + String(delivery.destinatario_nome || '-')
-                            + ' · Envio: ' + String(delivery.created_at || '-')
-                            + ' · ' + (delivery.visualizada_em ? 'Visualizada em ' + delivery.visualizada_em : 'Não visualizada')
-                            + (delivery.arquivada_em ? ' · Arquivada em ' + delivery.arquivada_em : '')}));
+                            + ' · Envio: ' + (formatNotificationDateTime(delivery.created_at) || '-')
+                            + ' · ' + (delivery.visualizada_em ? 'Visualizada em ' + formatNotificationDateTime(delivery.visualizada_em) : 'Não visualizada')
+                            + (delivery.arquivada_em ? ' · Arquivada em ' + formatNotificationDateTime(delivery.arquivada_em) : '')}));
                     });
                 });
                 $results.empty().append($list);

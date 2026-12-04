@@ -2764,8 +2764,8 @@ if (!isset($formatarStatusAgendamentoAdmin)) {
                 <p class="muted">Cadastre aqui faixas completas de CEP aceitas.</p>
                 <form method="POST" action="<?php echo e(url('/admin/ceps-intervalo')); ?>" class="stack-form" data-ajax-form="1" data-success-reset="1">
                     <div class="grid-three">
-                        <label><span>CEP inicial</span><input type="text" name="cep_inicio" data-cep-sbc="1" required></label>
-                        <label><span>CEP final</span><input type="text" name="cep_fim" data-cep-sbc="1" required></label>
+                        <label><span>CEP inicial</span><input type="text" name="cep_inicio" required></label>
+                        <label><span>CEP final</span><input type="text" name="cep_fim" required></label>
                         <label><span>Observações</span><input type="text" name="observacoes" placeholder="Motivo do intervalo"></label>
                     </div>
                     <button type="submit" class="btn btn-primary">Salvar intervalo aceito</button>
@@ -2812,7 +2812,7 @@ if (!isset($formatarStatusAgendamentoAdmin)) {
                 <p class="muted">Cadastre aqui CEPs fora do intervalo padrão aceitos como exceção administrativa.</p>
                 <form method="POST" action="<?php echo e(url('/admin/ceps-excecao')); ?>" class="stack-form" data-ajax-form="1" data-success-reset="1">
                     <div class="grid-two">
-                        <label><span>CEP de exceção</span><input type="text" name="cep" data-cep-sbc="1" required></label>
+                        <label><span>CEP de exceção</span><input type="text" name="cep" required></label>
                         <label><span>Observações</span><input type="text" name="observacoes" placeholder="Motivo da exceção"></label>
                     </div>
                     <button type="submit" class="btn btn-primary">Salvar CEP de exceção</button>

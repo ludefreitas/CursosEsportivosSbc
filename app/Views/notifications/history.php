@@ -7,10 +7,10 @@
         <article class="content-card">
             <h2><?php echo e((string) $item['assunto']); ?></h2>
             <p><?php echo nl2br(e((string) $item['mensagem'])); ?></p>
-            <p class="muted">Enviada em <?php echo e(date('d/m/Y H:i', strtotime($item['created_at']))); ?> por <?php echo e((string) $item['autor_nome']); ?>.</p>
+            <p class="muted">Enviada em <?php echo e(date('d/m/Y H:i:s', strtotime($item['created_at']))); ?> por <?php echo e((string) $item['autor_nome']); ?>.</p>
             <p>Pessoa: <?php echo e(implode(' · ', $item['alunos'])); ?> · <?php echo (int) $item['total_lidas']; ?> leitura(s) · <?php echo (int) $item['total_arquivadas']; ?> arquivada(s)</p>
             <?php foreach ($item['entregas'] ?? [] as $delivery) { ?>
-                <p class="muted">Destinatário: <?php echo e((string) ($delivery['destinatario_nome'] ?? '-')); ?> · <?php echo !empty($delivery['visualizada_em']) ? 'Visualizada em ' . e(date('d/m/Y H:i', strtotime($delivery['visualizada_em']))) : 'Não visualizada'; ?><?php if (!empty($delivery['arquivada_em'])) { ?> · Arquivada em <?php echo e(date('d/m/Y H:i', strtotime($delivery['arquivada_em']))); ?><?php } ?></p>
+                <p class="muted">Destinatário: <?php echo e((string) ($delivery['destinatario_nome'] ?? '-')); ?> · <?php echo !empty($delivery['visualizada_em']) ? 'Visualizada em ' . e(date('d/m/Y H:i:s', strtotime($delivery['visualizada_em']))) : 'Não visualizada'; ?><?php if (!empty($delivery['arquivada_em'])) { ?> · Arquivada em <?php echo e(date('d/m/Y H:i:s', strtotime($delivery['arquivada_em']))); ?><?php } ?></p>
             <?php } ?>
         </article>
     <?php } ?>
