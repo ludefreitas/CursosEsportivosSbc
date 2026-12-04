@@ -328,7 +328,7 @@
     function validationNotificationTarget(element) {
         const $button = $(element), type = $button.attr('data-validation-notification-type');
         const target = {tipo: type, pessoa_id: Number($button.attr('data-person-id'))};
-        target[type === 'atestado' ? 'atestado_id' : 'condicao_slug'] = $button.attr('data-validation-reference');
+        if (type !== 'correcao') target[type === 'atestado' ? 'atestado_id' : 'condicao_slug'] = $button.attr('data-validation-reference');
         return target;
     }
     function loadValidationNotificationCounts(force) {
@@ -341,7 +341,7 @@
                     $batch.each(function () {
                         if (!document.documentElement.contains(this)) return;
                         const target = validationNotificationTarget(this);
-                        const key = target.tipo + ':' + target.pessoa_id + ':' + (target.atestado_id || target.condicao_slug);
+                        const key = target.tipo + ':' + target.pessoa_id + ':' + (target.atestado_id || target.condicao_slug || '');
                         if (!response || response.success === false) { $(this).text('Consultar notificações').prop('disabled', false).removeAttr('data-notification-count-loaded'); return; }
                         $(this).text(Number((response.counts || {})[key] || 0) + ' notificação(ões) enviada(s)').prop('disabled', false);
                     });
@@ -1978,6 +1978,7 @@
                     applyIdentityCorrectionFilters();
                     $button.addClass('hidden');
                     $correctionButton.attr('data-correction-resume', '1').text('Retomar correção');
+                    loadValidationNotificationCounts(true);
                     $form.removeData('requestButton').closest('.popup-overlay').addClass('hidden').attr('aria-hidden', 'true');
                     App.core.abrirPopup('sucesso', 'Solicitação enviada. O solicitante foi notificado.');
                 }).always(function () {

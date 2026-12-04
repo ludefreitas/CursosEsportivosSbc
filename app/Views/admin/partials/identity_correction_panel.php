@@ -47,7 +47,10 @@ $correctionToken = IdentityCorrectionService::token();
                         data-correction-status="<?php echo e($correction['status']); ?>" data-correction-type="<?php echo e($correction['campo']); ?>">
                         <td class="responsive-table-full-cell" data-responsive-full-cell>
                             <div class="admin-validation-details">
-                                <span>Pessoa: <strong data-correction-person><?php echo e($correction['nome_completo']); ?></strong></span>
+                                <span>Pessoa: <strong data-correction-person><?php echo e($correction['nome_completo']); ?></strong>
+                                    <button type="button" class="link-button" data-validation-notifications data-validation-notification-type="correcao"
+                                        data-person-id="<?php echo $personId; ?>" data-validation-person-name="<?php echo e($correction['nome_completo']); ?>"
+                                        title="Notificações de cadastro desta pessoa" disabled>Carregando notificações…</button></span>
                                 <span>Solicitante: <strong><?php echo e($correction['solicitante']); ?></strong></span>
                                 <span>Dado solicitado: <strong><?php echo e($label); ?></strong></span>
                                 <span>Valor informado: <strong><?php echo e($value); ?></strong></span>

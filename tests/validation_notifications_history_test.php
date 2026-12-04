@@ -37,6 +37,18 @@ namespace {
  verify($own['pagination']['total']===1,'Filtro forjado não pode ampliar permissão');
  verify($service->sentHistory(8,$admin,['pessoa_id'=>1,'tipo'=>'atestado','atestado_id'=>10])['pagination']['total']===1,'Separar atestados distintos');
  try{$service->validationNotificationCounts(1,[],$records);throw new LogicException('Acesso indevido');}catch(RuntimeException $e){}
+ $db->exec("INSERT INTO notificacoes VALUES
+ (8,'pessoa',7,NULL,NULL,'Cadastro','Mensagem','2026-12-04'),
+ (9,'correcao_documento',8,NULL,NULL,'Novo documento','Mensagem','2026-12-04'),
+ (10,'pessoa',8,NULL,NULL,'Outra pessoa','Mensagem','2026-12-04');
+ INSERT INTO notificacoes_destinatarios VALUES
+ (8,8,1,9,'2026-12-04',NULL,NULL),(9,9,1,9,'2026-12-04','2026-12-04','2026-12-04'),
+ (10,10,2,9,'2026-12-04',NULL,NULL),(11,8,1,8,'2026-12-04',NULL,NULL)");
+ $corrections=[['tipo'=>'correcao','pessoa_id'=>1],['tipo'=>'correcao','pessoa_id'=>3]];
+ verify($service->validationNotificationCounts(8,$admin,$corrections)===['correcao:1:'=>2,'correcao:3:'=>0],'Cadastro e novo documento somados por pessoa, sem duplicar destinatários ou incluir condições');
+ verify($service->validationNotificationCounts(7,$teacher,$corrections)['correcao:1:']===1,'Correções respeitam o autor para professores');
+ verify($service->sentHistory(8,$admin,['pessoa_id'=>1,'tipo'=>'correcao'])['pagination']['total']===2,'Histórico de correção corresponde à contagem');
+ verify($service->sentHistory(7,$teacher,['pessoa_id'=>1,'tipo'=>'correcao'])['pagination']['total']===1,'Histórico de correção respeita permissões');
  foreach($db->queries as $query)verify(str_starts_with($query,'SELECT '),'Consulta do histórico não pode escrever no banco');
  echo "Notificações por solicitação: contagens, isolamento, permissões e consulta sem escrita OK.\n";
 }

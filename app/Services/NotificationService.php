@@ -252,13 +252,14 @@ class NotificationService
         $authorId = $isAdmin ? max(0, (int) ($input['autor_id'] ?? 0)) : $actorAccountId;
         $dateFrom = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($input['data_inicio'] ?? '')) ? (string) $input['data_inicio'] : '';
         $dateTo = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($input['data_fim'] ?? '')) ? (string) $input['data_fim'] : '';
-        $allowedTypes = ['pessoa', 'condicao', 'atestado', 'inscricao', 'agendamento', 'turma_lote'];
+        $allowedTypes = ['pessoa', 'condicao', 'atestado', 'inscricao', 'agendamento', 'turma_lote', 'correcao'];
         if (!in_array($type, $allowedTypes, true)) $type = '';
 
         $where = [];
         $params = [];
         if (!$isAdmin || $authorId > 0) { $where[] = 'n.autor_conta_id=:autor'; $params[':autor'] = $authorId; }
-        if ($type !== '') { $where[] = 'n.tipo=:tipo'; $params[':tipo'] = $type; }
+        if ($type === 'correcao') { $where[] = "n.tipo IN ('pessoa', 'correcao_documento')"; }
+        elseif ($type !== '') { $where[] = 'n.tipo=:tipo'; $params[':tipo'] = $type; }
         if ($dateFrom !== '') { $where[] = 'n.created_at>=:inicio'; $params[':inicio'] = $dateFrom . ' 00:00:00'; }
         if ($dateTo !== '') { $where[] = 'n.created_at<=:fim'; $params[':fim'] = $dateTo . ' 23:59:59'; }
         if ($search !== '') {
@@ -325,11 +326,16 @@ class NotificationService
             $type = (string) ($record['tipo'] ?? '');
             $personId = (int) ($record['pessoa_id'] ?? 0);
             $reference = $type === 'atestado' ? (int) ($record['atestado_id'] ?? 0) : (string) ($record['condicao_slug'] ?? '');
-            if ($personId <= 0 || !in_array($type, ['atestado', 'condicao'], true)
-                || ($type === 'atestado' ? $reference <= 0 : !in_array($reference, ['pcd', 'plm', 'pvs'], true))) {
+            if ($personId <= 0 || !in_array($type, ['atestado', 'condicao', 'correcao'], true)
+                || ($type === 'atestado' ? $reference <= 0 : ($type === 'condicao' && !in_array($reference, ['pcd', 'plm', 'pvs'], true)))) {
                 throw new RuntimeException('Solicitação inválida.');
             }
             $counts[$type . ':' . $personId . ':' . $reference] = 0;
+            if ($type === 'correcao') {
+                $clauses[] = "(n.tipo IN ('pessoa', 'correcao_documento') AND nd.pessoa_id=:pessoa$i)";
+                $params[":pessoa$i"] = $personId;
+                continue;
+            }
             $column = $type === 'atestado' ? 'atestado_id' : 'condicao_slug';
             $clauses[] = "(n.tipo=:tipo$i AND nd.pessoa_id=:pessoa$i AND n.$column=:referencia$i)";
             $params[":tipo$i"] = $type;
@@ -349,7 +355,12 @@ class NotificationService
         $stmt->execute($params);
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
             $key = $row['tipo'] . ':' . $row['pessoa_id'] . ':' . ($row['tipo'] === 'atestado' ? $row['atestado_id'] : $row['condicao_slug']);
-            $counts[$key] = (int) $row['total'];
+            if (in_array($row['tipo'], ['pessoa', 'correcao_documento'], true)) {
+                $key = 'correcao:' . $row['pessoa_id'] . ':';
+                $counts[$key] = ($counts[$key] ?? 0) + (int) $row['total'];
+            } else {
+                $counts[$key] = (int) $row['total'];
+            }
         }
         return $counts;
     }
