@@ -2542,3 +2542,6 @@ body:has(#admin-agenda-day-modal) :is(#admin-booking-justification-modal, #modal
 .schedule-closures-card .popup-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: flex-end; }
 
 [data-closure-list-modal] { z-index: 10055; }
+
+.admin-weekly-header-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; }
+.admin-weekly-header-actions > .btn, .admin-weekly-header-actions > [data-schedule-closures-panel] { flex: 0 0 auto; }

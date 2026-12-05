@@ -767,8 +767,7 @@ if (!isset($formatarStatusAgendamentoAdmin)) {
                         <h2>Horários semanais cadastrados</h2>
                         <p class="muted">Consulte os horários existentes ou crie um novo horário semanal.</p>
                     </div>
-                    <?php if (empty($internView)) { ?><button type="button" class="btn btn-primary" id="admin-weekly-schedule-create-open">Criar horário semanal</button><?php } ?>
-                </div>
+                    <div class="admin-weekly-header-actions">
                 <?php if (empty($internView)) { ?>
                 <div data-schedule-closures-panel data-closures-endpoint="<?php echo e(url(!empty($professorView) ? '/professor/horarios-semanais/fechamentos' : '/admin/horarios-semanais/fechamentos')); ?>">
                     <button type="button" class="btn btn-secondary" data-closure-list-open>Períodos de agenda fechada</button>
@@ -783,6 +782,10 @@ if (!isset($formatarStatusAgendamentoAdmin)) {
                     </div>
                 </div>
                 <?php } ?>
+                        <?php if (empty($internView)) { ?><button type="button" class="btn btn-primary" id="admin-weekly-schedule-create-open">Criar horário semanal</button><?php } ?>
+                    </div>
+                </div>
+
                 <form class="stack-form admin-agenda-filter-form" id="admin-agenda-filter-form" data-admin-section-filter="agenda" data-manual-submit="1">
                     <div class="admin-agenda-filter-row">
                         <label>
