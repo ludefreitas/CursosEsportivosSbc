@@ -769,6 +769,20 @@ if (!isset($formatarStatusAgendamentoAdmin)) {
                     </div>
                     <?php if (empty($internView)) { ?><button type="button" class="btn btn-primary" id="admin-weekly-schedule-create-open">Criar horário semanal</button><?php } ?>
                 </div>
+                <?php if (empty($internView)) { ?>
+                <div data-schedule-closures-panel data-closures-endpoint="<?php echo e(url(!empty($professorView) ? '/professor/horarios-semanais/fechamentos' : '/admin/horarios-semanais/fechamentos')); ?>">
+                    <button type="button" class="btn btn-secondary" data-closure-list-open>Períodos de agenda fechada</button>
+                    <div class="popup-overlay hidden" data-closure-list-modal aria-hidden="true">
+                        <div class="popup-card popup-admin-card schedule-closures-card" role="dialog" aria-modal="true" aria-label="Períodos de agenda fechada">
+                            <div class="popup-head"><h3>Períodos de agenda fechada</h3><button type="button" class="popup-close-icon" data-closure-close aria-label="Fechar">&times;</button></div>
+                            <div class="popup-body">
+                                <button type="button" class="btn btn-primary" data-schedule-closures>Fechar agenda por período</button>
+                                <div class="schedule-closure-list" data-closure-list aria-live="polite"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <?php } ?>
                 <form class="stack-form admin-agenda-filter-form" id="admin-agenda-filter-form" data-admin-section-filter="agenda" data-manual-submit="1">
                     <div class="admin-agenda-filter-row">
                         <label>
@@ -886,7 +900,6 @@ if (!isset($formatarStatusAgendamentoAdmin)) {
                                                     </td>
                                                     <td>
                                                         <?php if (empty($internView)) { ?><div class="admin-weekly-schedule-actions">
-                                                            <button type="button" class="btn btn-secondary btn-compact" data-schedule-closures="<?php echo e((string) $schedule['id']); ?>">Fechar agenda por período</button>
                                                             <?php if (empty($internView)) { ?><button type="button" class="btn btn-secondary btn-compact" data-weekly-schedule-team="1" data-weekly-schedule-id="<?php echo e((string) $schedule['id']); ?>" data-weekly-schedule-main-professor="<?php echo e((string) ($schedule['professor_conta_id'] ?? '')); ?>" data-weekly-schedule-professors='<?php echo e((string) json_encode($schedule['professores_ids'] ?? [], JSON_UNESCAPED_UNICODE)); ?>' data-weekly-schedule-interns='<?php echo e((string) json_encode($schedule['estagiarios_ids'] ?? [], JSON_UNESCAPED_UNICODE)); ?>'>Equipe</button><?php } ?>
                                                             <button
                                                                 type="button"

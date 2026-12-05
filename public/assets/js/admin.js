@@ -711,6 +711,7 @@
                     return;
                 }
 
+                getOccurrenceModal().attr('data-schedule-id', scheduleId).attr('data-occurrence-start', startDateTime);
                 $content.html('<p class="muted">Carregando chamada da ocorrência...</p>');
                 openOccurrenceModal();
 
@@ -748,14 +749,19 @@
             function openAgendaDayModal(date) {
                 const events = agendaEventsForDay(date);
                 if (!events.length) return;
-                $('#admin-agenda-day-modal').remove();
+                $('#admin-agenda-day-modal').trigger('agenda:close').remove();
                 const previousFocus = document.activeElement;
+                const requests = [];
                 const $modal = $('<div>', { id: 'admin-agenda-day-modal', class: 'popup-overlay', 'aria-hidden': 'false' });
-                const $card = $('<div>', { class: 'popup-card popup-admin-card', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'admin-agenda-day-title' }).appendTo($modal);
-                function close() { $modal.remove(); if (previousFocus && previousFocus.isConnected) previousFocus.focus(); }
+                const $card = $('<div>', { class: 'popup-card popup-admin-card admin-booking-occurrence-card admin-agenda-day-card', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'admin-agenda-day-title' }).appendTo($modal);
+                function close() {
+                    requests.forEach(function (request) { if (request.readyState !== 4) request.abort(); });
+                    $modal.remove();
+                    if (previousFocus && previousFocus.isConnected) previousFocus.focus();
+                }
                 const $head = $('<div>', { class: 'popup-head' }).appendTo($card);
                 const day = String(events[0].startStr).slice(0, 10).split('-').reverse().join('/');
-                $('<h3>', { id: 'admin-agenda-day-title', text: 'Horários de ' + day }).appendTo($head);
+                $('<h3>', { id: 'admin-agenda-day-title', text: 'Chamada de ' + day }).appendTo($head);
                 $('<button>', { type: 'button', class: 'popup-close-icon', 'aria-label': 'Voltar ao calendário', text: '×' }).on('click', close).appendTo($head);
                 const $body = $('<div>', { class: 'popup-body admin-agenda-day-options' }).appendTo($card);
                 events.forEach(function (event) {
@@ -763,22 +769,57 @@
                     const time = String(event.startStr).slice(11, 16);
                     const end = String(event.endStr || '').slice(11, 16);
                     const label = [time + (end ? ' às ' + end : ''), event.title, props.espaco].filter(Boolean).join(' — ');
-                    $('<button>', { type: 'button', class: 'btn btn-secondary', text: label }).on('click', function () {
-                        $modal.remove();
-                        openAdminAgendaEvent({ event: event });
-                    }).appendTo($body);
+                    const $group = $('<details>', { class: 'admin-agenda-day-group', open: true }).appendTo($body);
+                    const $summary = $('<summary>', { class: 'admin-weekday-head admin-weekly-location-toggle' }).appendTo($group);
+                    $('<span>', { class: 'admin-weekday-toggle-icon', 'aria-hidden': 'true', text: '▸' }).appendTo($summary);
+                    $('<strong>', { text: label }).appendTo($summary);
+                    const $count = $('<span>', { class: 'muted', text: props.is_special === true ? 'Horário especial' : 'Carregando agendamentos…' }).appendTo($summary);
+                    const $roster = $('<div>', { class: 'admin-agenda-day-roster' }).appendTo($group);
+                    if (props.is_special === true) {
+                        $('<p>', { text: String(props.special_description || 'Consulte os detalhes deste horário especial.') }).appendTo($roster);
+                        $('<button>', { type: 'button', class: 'btn btn-secondary', text: 'Ver horário especial' }).on('click', function () { openAdminAgendaEvent({ event: event }); }).appendTo($roster);
+                        return;
+                    }
+                    let version = 0;
+                    function loadRoster() {
+                        const currentVersion = ++version;
+                        $roster.attr('aria-busy', 'true');
+                        if (!$roster.children().length) $roster.text('Carregando agendamentos…');
+                        function showError(message) {
+                            $count.text('Falha ao carregar');
+                            $roster.empty().append($('<p>', { class: 'alert-inline', text: message }), $('<button>', { type: 'button', class: 'btn btn-secondary', text: 'Tentar novamente' }).on('click', loadRoster));
+                        }
+                        requests.push($.ajax({
+                            url: adminUrl('/admin/agendamentos/ocorrencia'), method: 'GET', dataType: 'json',
+                            data: { horario_id: event.id, data_hora_inicio: String(props.occurrence_start || event.startStr || '') },
+                            suppressGlobalLoading: true
+                        }).done(function (response) {
+                            if (!$modal[0].isConnected || currentVersion !== version) return;
+                            if (!response || response.success === false) { showError(String((response && response.message) || 'Não foi possível carregar os agendamentos.')); return; }
+                            const $content = $('<div>').html(String(response.html || ''));
+                            $content.find('.admin-popup-head').remove();
+                            $count.text($content.find('[data-booking-row]').length + ' agendamento(s)');
+                            $roster.empty().append($content.contents());
+                        }).fail(function (xhr, status) {
+                            if (status !== 'abort' && $modal[0].isConnected && currentVersion === version) showError(App.core.extrairMensagemErroAjax(xhr).mensagem);
+                        }).always(function () { if (currentVersion === version) $roster.removeAttr('aria-busy'); }));
+                    }
+                    $group.on('agenda:refresh-certificates', loadRoster);
+                    $group.data('loadRoster', loadRoster);
                 });
                 $('<div>', { class: 'popup-actions' }).append($('<button>', { type: 'button', class: 'btn btn-secondary', text: 'Voltar ao calendário' }).on('click', close)).appendTo($card);
+                $modal.on('agenda:close', close);
                 $modal.on('click', function (event) { if (event.target === $modal[0]) close(); });
                 $modal.on('keydown', function (event) {
                     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
                     if (event.key === 'Tab') {
-                        const buttons = $modal.find('button').get();
-                        if (event.shiftKey && document.activeElement === buttons[0]) { event.preventDefault(); buttons[buttons.length - 1].focus(); }
-                        else if (!event.shiftKey && document.activeElement === buttons[buttons.length - 1]) { event.preventDefault(); buttons[0].focus(); }
+                        const controls = $modal.find('summary, button, a[href], input, select, textarea, [tabindex]').filter(':visible').not(':disabled').get();
+                        if (event.shiftKey && document.activeElement === controls[0]) { event.preventDefault(); controls[controls.length - 1].focus(); }
+                        else if (!event.shiftKey && document.activeElement === controls[controls.length - 1]) { event.preventDefault(); controls[0].focus(); }
                     }
                 });
                 $('body').append($modal);
+                $body.find('.admin-agenda-day-group').each(function () { const load = $(this).data('loadRoster'); if (load) load(); });
                 $modal.find('button').first().trigger('focus');
             }
 
@@ -886,16 +927,20 @@
                     },
                     dayMaxEvents: 1,
                     moreLinkContent: function (info) { return '+' + info.num + ' horários'; },
-                    moreLinkClick: function (info) { openAgendaDayModal(info.date); },
+                    moreLinkClick: function (info) {
+                        const cell = info.jsEvent && info.jsEvent.target.closest('[data-date]');
+                        const day = cell ? cell.getAttribute('data-date') : info.date.toISOString().slice(0, 10);
+                        if (info.jsEvent) info.jsEvent.preventDefault();
+                        openAgendaDayModal(day);
+                        return 'none';
+                    },
                     dateClick: function (info) {
                         const events = agendaEventsForDay(info.dateStr);
-                        if (events.length > 1) openAgendaDayModal(info.dateStr);
-                        else if (events.length === 1) openAdminAgendaEvent({ event: events[0] });
+                        if (events.length) openAgendaDayModal(info.dateStr);
                     },
                     eventClick: function (info) {
                         if (info.jsEvent) info.jsEvent.preventDefault();
-                        if (agendaEventsForDay(info.event.startStr).length > 1) openAgendaDayModal(info.event.startStr);
-                        else openAdminAgendaEvent(info);
+                        openAgendaDayModal(info.event.startStr);
                     }
                 });
 
@@ -4157,6 +4202,16 @@
                     }
 
                     closeModal();
+                    $('#admin-agenda-day-modal .admin-agenda-day-group').trigger('agenda:refresh-certificates');
+                    const $occurrenceModal = $('#admin-booking-occurrence-modal');
+                    if ($occurrenceModal.length && !$occurrenceModal.hasClass('hidden')) {
+                        $.getJSON(adminUrl('/admin/agendamentos/ocorrencia'), {
+                            horario_id: $occurrenceModal.attr('data-schedule-id'),
+                            data_hora_inicio: $occurrenceModal.attr('data-occurrence-start')
+                        }).done(function (roster) {
+                            if (roster && roster.success !== false) $('#admin-booking-occurrence-modal-content').html(String(roster.html || ''));
+                        });
+                    }
                     App.core.abrirPopup('sucesso', String(response.message || 'Validação do atestado atualizada com sucesso.'));
                 }).fail(function (xhr) {
                     const erro = App.core.extrairMensagemErroAjax(xhr);
@@ -9085,81 +9140,166 @@
     });
 }(window, window.jQuery));
 (function (window, $) {
-    let $modal, scheduleId = 0, endpoint = '', closureRequest = null;
+    let $selection, $period, $panel, context, editing = null, selected = new Set(), busy = false;
+    const weekdays = {1:'Segunda-feira',2:'Terça-feira',3:'Quarta-feira',4:'Quinta-feira',5:'Sexta-feira',6:'Sábado',7:'Domingo'};
+    const statuses = {em_vigor:'Em vigor',concluido:'Concluído',programado:'Programado'};
     function dateLabel(value) { return String(value).split('-').reverse().join('/'); }
-    function error(xhr) { window.App.core.abrirPopup('erro', window.App.core.extrairMensagemErroAjax(xhr).mensagem); }
-    function ensureModal() {
-        if ($modal) return;
-        $modal = $('<div>', { class: 'popup-overlay hidden', id: 'schedule-closures-modal', 'aria-hidden': 'true' }).html(
-            '<div class="popup-card popup-admin-card" role="dialog" aria-modal="true" aria-labelledby="schedule-closures-title">' +
-            '<div class="popup-head"><div><h3 id="schedule-closures-title">Períodos de agenda fechada</h3><p class="muted" data-closure-subtitle></p></div><button type="button" class="popup-close-icon" data-closure-close aria-label="Fechar">&times;</button></div>' +
-            '<div class="popup-body"><div class="schedule-closure-toolbar"><button type="button" class="btn btn-primary" data-closure-new>Fechar por um período</button></div>' +
-            '<form class="stack-form hidden" data-closure-form><input type="hidden" name="id"><h4 data-closure-form-title>Novo período</h4><div class="grid-two"><label><span>Data inicial</span><input type="date" name="data_inicio" required></label><label><span>Data final</span><input type="date" name="data_fim" required></label></div><label><span>Motivo do fechamento</span><textarea name="motivo" rows="3" maxlength="1000" required></textarea></label><small class="muted">As datas inicial e final estão incluídas no fechamento. Para fechar um dia, informe a mesma data nos dois campos.</small><div class="schedule-closure-buttons"><button type="submit" class="btn btn-primary">Salvar período</button><button type="button" class="btn btn-secondary" data-closure-cancel>Cancelar</button></div></form>' +
-            '<p role="status" data-closure-loading class="hidden">Carregando períodos...</p><div class="schedule-closure-list" data-closure-list></div></div></div>'
-        ).appendTo('body');
-    }
-    function render(response) {
-        const labels = { em_vigor: 'Em vigor', concluido: 'Concluído', programado: 'Programado' };
-        const schedule = response.schedule || {};
-        $modal.find('[data-closure-subtitle]').text([schedule.modalidade_nome, schedule.local_nome, String(schedule.hora_inicio || '').slice(0, 5) + ' às ' + String(schedule.hora_fim || '').slice(0, 5)].join(' — '));
-        const $list = $modal.find('[data-closure-list]').empty();
-        (response.items || []).forEach(function (item) {
-            const $row = $('<div>', { class: 'schedule-closure-row is-' + item.situacao });
-            $('<div>').append($('<strong>', { text: dateLabel(item.data_inicio) + ' a ' + dateLabel(item.data_fim) }), $('<div>', { text: labels[item.situacao] || '' })).appendTo($row);
-            $row.children().first().append($('<p>', { text: item.motivo }), $('<small>', { text: 'Fechado por: ' + String(item.criado_por_nome || 'Conta indisponível') }));
-            const $actions = $('<div>', { class: 'schedule-closure-buttons' }).appendTo($row);
-            $('<button>', { type: 'button', class: 'btn btn-secondary', text: 'Editar', 'data-closure-edit': '1' }).data('closure', item).appendTo($actions);
-            $('<button>', { type: 'button', class: 'btn btn-danger', text: 'Excluir', 'data-closure-delete': item.id }).appendTo($actions);
-            $list.append($row);
+    function scheduleLabel(item, includeSpace = true) { return [weekdays[item.dia_semana], String(item.hora_inicio || '').slice(0,5) + ' às ' + String(item.hora_fim || '').slice(0,5), item.modalidade_nome, includeSpace ? item.espaco_nome : ''].filter(Boolean).join(' — '); }
+    function showError(message) { window.App.core.abrirPopup('erro', String(message || 'Não foi possível salvar os períodos.')); }
+    function render($host, response) {
+        $host.data('closureContext', response);
+        const $list = $host.find('[data-closure-list]').empty();
+        (response.items || []).forEach(function(item) {
+            const $row = $('<article>', {class:'schedule-closure-row is-' + item.situacao}).appendTo($list);
+            const $info = $('<div>').appendTo($row);
+            $('<strong>', {text:dateLabel(item.data_inicio) + ' a ' + dateLabel(item.data_fim)}).appendTo($info);
+            $('<span>', {class:'chip',text:statuses[item.situacao] || ''}).appendTo($info);
+            $('<p>', {text:item.motivo}).appendTo($info);
+            const $schedules = $('<ul>').appendTo($info);
+            (item.horarios || []).forEach(function(schedule) {
+                $('<li>', {text:String(schedule.local_nome || '').split(' — ')[0] + ' — ' + scheduleLabel(schedule, false) + ' · Horário ' + (Number(schedule.ativo) === 1 ? 'ativo' : 'inativo')}).appendTo($schedules);
+            });
+            $('<small>', {text:'Fechado por: ' + String(item.criado_por_nome || 'Conta indisponível')}).appendTo($info);
+            const $actions = $('<div>', {class:'schedule-closure-buttons'}).appendTo($row);
+            $('<button>', {type:'button',class:'btn btn-secondary',text:'Editar','data-closure-edit':'1'}).data('closure', item).appendTo($actions);
+            $('<button>', {type:'button',class:'btn btn-danger',text:'Excluir','data-closure-delete':'1'}).data('closure', item).appendTo($actions);
         });
-        if (!(response.items || []).length) $list.append($('<p>', { class: 'muted', text: 'Nenhum período de agenda fechada cadastrado para este horário.' }));
+        if (!(response.items || []).length) $('<p>', {class:'muted',text:'Nenhum período de agenda fechada cadastrado.'}).appendTo($list);
     }
-    function request(data, method) {
-        const requestedSchedule = scheduleId;
-        $modal.find('[data-closure-loading]').removeClass('hidden');
-        $modal.find('button, input, textarea').prop('disabled', true);
-        closureRequest = $.ajax({ url: endpoint, method: method || 'GET', dataType: 'json', data: Object.assign({ horario_id: scheduleId }, data || {}) })
-            .done(function (response) {
-                if (requestedSchedule !== scheduleId) return;
-                if (!response || response.success === false) { window.App.core.abrirPopup('erro', (response && response.message) || 'Não foi possível carregar os períodos.'); return; }
-                render(response);
-                $modal.find('[data-closure-form]').addClass('hidden');
-            }).fail(function (xhr, status) { if (status !== 'abort') error(xhr); })
-            .always(function () { $modal.find('[data-closure-loading]').addClass('hidden'); $modal.find('button, input, textarea').prop('disabled', false); });
+    function load($host, callback) {
+        return $.ajax({url:$host.attr('data-closures-endpoint'),dataType:'json',suppressGlobalLoading:true}).done(function(response) {
+            if (!$host[0].isConnected) return;
+            if (!response || response.success === false) { showError(response && response.message); return; }
+            render($host,response);
+            if (callback) callback(response);
+        }).fail(function(xhr) {
+            const $list = $host.find('[data-closure-list]').empty();
+            $('<p>', {class:'alert-inline',text:window.App.core.extrairMensagemErroAjax(xhr).mensagem}).appendTo($list);
+            $('<button>', {type:'button',class:'btn btn-secondary',text:'Tentar novamente','data-closure-reload':'1'}).appendTo($list);
+        });
     }
-    $(document).on('click', '[data-schedule-closures]', function () {
-        ensureModal();
-        if (closureRequest) closureRequest.abort();
-        scheduleId = Number($(this).attr('data-schedule-closures'));
-        endpoint = window.App.core.buildUrl(($('[data-professor-mode="1"]').length ? '/professor' : '/admin') + '/horarios-semanais/fechamentos');
-        $modal.find('[data-closure-list], [data-closure-subtitle]').empty();
-        $modal.find('[data-closure-form]').addClass('hidden');
-        $modal.removeClass('hidden').attr('aria-hidden', 'false');
-        request();
+    function ensureModals() {
+        if ($selection) return;
+        $selection = $('<div>', {id:'schedule-closures-selection-modal',class:'popup-overlay hidden','aria-hidden':'true'}).html(
+            '<div class="popup-card popup-admin-card schedule-closures-card" role="dialog" aria-modal="true" aria-labelledby="schedule-closures-selection-title"><div class="popup-head"><h3 id="schedule-closures-selection-title">Selecione os locais e horários</h3><button type="button" class="popup-close-icon" data-closure-close aria-label="Fechar">&times;</button></div><div class="popup-body"><p>Clique no local e selecione um ou mais horários.</p><label class="checkbox-chip"><input type="checkbox" data-closure-all><span>Selecionar todos os horários</span></label><div data-closure-locations></div></div><div class="popup-actions"><span data-closure-count></span><button type="button" class="btn btn-primary" data-closure-next disabled>Configurar período</button><button type="button" class="btn btn-secondary" data-closure-close>Cancelar</button></div></div>'
+        ).appendTo('body');
+        $period = $('<div>', {id:'schedule-closures-modal',class:'popup-overlay hidden','aria-hidden':'true'}).html(
+            '<div class="popup-card popup-admin-card schedule-closures-card" role="dialog" aria-modal="true" aria-labelledby="schedule-closures-title"><div class="popup-head"><h3 id="schedule-closures-title">Configurar período de fechamento</h3><button type="button" class="popup-close-icon" data-closure-close aria-label="Fechar">&times;</button></div><form class="stack-form" data-closure-form data-manual-submit="1"><div class="popup-body stack-form"><div><strong>Horários selecionados</strong><ul data-closure-selected></ul><button type="button" class="btn btn-secondary" data-closure-back>Alterar horários</button></div><div class="grid-two"><label><span>Data inicial</span><input type="date" name="data_inicio" required></label><label><span>Data final</span><input type="date" name="data_fim" required></label></div><label><span>Motivo do fechamento</span><textarea name="motivo" rows="3" maxlength="1000" required></textarea></label><small class="muted">As datas inicial e final estão incluídas no fechamento. Para fechar um dia, informe a mesma data nos dois campos.</small></div><div class="popup-actions"><button type="submit" class="btn btn-primary">Salvar período</button><button type="button" class="btn btn-secondary" data-closure-close>Cancelar</button></div></form></div>'
+        ).appendTo('body');
+        $selection.add($period).on('keydown',function(event) {
+            if (event.key==='Escape' && !busy) { event.preventDefault(); event.stopPropagation(); hide($(this)); }
+            if (event.key==='Tab') {
+                const controls=$(this).find('summary,button,input,textarea').filter(':visible').not(':disabled').get();
+                if (!controls.length) return;
+                if(event.shiftKey&&document.activeElement===controls[0]){event.preventDefault();controls.at(-1).focus();}
+                else if(!event.shiftKey&&document.activeElement===controls.at(-1)){event.preventDefault();controls[0].focus();}
+            }
+        });
+    }
+    function show($modal) { $modal.removeClass('hidden').attr('aria-hidden','false'); $modal.find('button').first().trigger('focus'); }
+    function hide($modal) { $modal.addClass('hidden').attr('aria-hidden','true'); if($panel&&$panel[0].isConnected)$panel.find($modal.is('[data-closure-list-modal]')?'[data-closure-list-open]':'[data-schedule-closures]').trigger('focus'); }
+    function updateSelection() {
+        $selection.find('[data-closure-schedule]').each(function(){ $(this).prop('checked',selected.has(Number(this.value))); });
+        $selection.find('[data-closure-location-all]').each(function(){
+            const inputs=$(this).closest('details').find('[data-closure-schedule]').get();
+            const count=inputs.filter(input=>selected.has(Number(input.value))).length;
+            $(this).prop({checked:inputs.length>0&&count===inputs.length,indeterminate:count>0&&count<inputs.length});
+        });
+        const total=(context.schedules||[]).length;
+        $selection.find('[data-closure-all]').prop({checked:total>0&&selected.size===total,indeterminate:selected.size>0&&selected.size<total});
+        $selection.find('[data-closure-count]').text(selected.size+' horário(s) selecionado(s)');
+        $selection.find('[data-closure-next]').prop('disabled',!selected.size||busy);
+    }
+    function renderSelection() {
+        const $locations=$selection.find('[data-closure-locations]').empty(), locations=new Map();
+        (context.schedules||[]).forEach(function(schedule){
+            const key=String(schedule.local_treino_id);
+            if(!locations.has(key))locations.set(key,{name:schedule.local_nome,schedules:[]});
+            locations.get(key).schedules.push(schedule);
+        });
+        locations.forEach(function(location){
+            const $group=$('<details>',{class:'schedule-closure-location'}).appendTo($locations);
+            if(location.schedules.some(schedule=>selected.has(Number(schedule.id))))$group.prop('open',true);
+            $('<summary>',{text:location.name+' · '+location.schedules.length+' horário(s)'}).appendTo($group);
+            $('<label>',{class:'checkbox-chip'}).append($('<input>',{type:'checkbox','data-closure-location-all':'1'}),$('<span>',{text:'Selecionar todos deste local'})).appendTo($group);
+            location.schedules.forEach(function(schedule){
+                $('<label>',{class:'schedule-closure-option'}).append($('<input>',{type:'checkbox',value:schedule.id,'data-closure-schedule':'1'}),$('<span>',{text:scheduleLabel(schedule)+' · '+(Number(schedule.ativo)===1?'Ativo':'Inativo')})).appendTo($group);
+            });
+        });
+        if(!locations.size)$('<p>',{class:'muted',text:'Nenhum horário disponível para seu perfil.'}).appendTo($locations);
+        updateSelection();
+    }
+    function begin($host,item) {
+        if(busy)return;
+        ensureModals();$panel=$host;
+        const $button=$host.find('[data-schedule-closures]').prop('disabled',true);
+        load($host,function(response){
+            context=response;editing=item||null;selected=new Set((item&&item.horarios||[]).map(schedule=>Number(schedule.id)));
+            const $form=$period.find('form');$form[0].reset();
+            ['data_inicio','data_fim','motivo'].forEach(name=>$form.find('[name="'+name+'"]').val(item?item[name]:''));
+            $period.find('#schedule-closures-title').text(item?'Editar período de fechamento':'Configurar período de fechamento');
+            renderSelection();show($selection);
+        }).always(function(){$button.prop('disabled',false);});
+    }
+    function mutate(data,done) {
+        if(busy)return;
+        busy=true;
+        if($selection)$selection.add($period).find('button,input,textarea').prop('disabled',true);
+        $panel.find('button').prop('disabled',true);
+        $.ajax({url:$panel.attr('data-closures-endpoint'),method:'POST',dataType:'json',data:Object.assign({csrf:context.csrf},data)}).done(function(response){
+            if(!response||response.success===false){showError(response&&response.message);return;}
+            context=response;render($panel,response);if(done)done();
+            if(window.App.state&&window.App.state.adminAgendaCalendar)window.App.state.adminAgendaCalendar.refetchEvents();
+        }).fail(function(xhr){showError(window.App.core.extrairMensagemErroAjax(xhr).mensagem);}).always(function(){
+            busy=false;$panel.find('button').prop('disabled',false);
+            if($selection){$selection.add($period).find('button,input,textarea').prop('disabled',false);updateSelection();}
+        });
+    }
+    $(document).on('click','[data-closure-list-open]',function(){
+        if(busy)return;
+        $panel=$(this).closest('[data-schedule-closures-panel]');
+        $panel.find('[data-closure-list]').text('Carregando períodos…');
+        show($panel.find('[data-closure-list-modal]'));
+        load($panel);
     });
-    $(document).on('click', '[data-closure-close], #schedule-closures-modal', function (event) {
-        if (event.target === this) $modal.addClass('hidden').attr('aria-hidden', 'true');
+    $(document).on('keydown','[data-closure-list-modal]',function(event){
+        if(event.key==='Escape'&&!busy){event.preventDefault();event.stopPropagation();hide($(this));}
+        if(event.key==='Tab'){
+            const controls=$(this).find('button,a[href],input').filter(':visible').not(':disabled').get();
+            if(!controls.length)return;
+            if(event.shiftKey&&document.activeElement===controls[0]){event.preventDefault();controls.at(-1).focus();}
+            else if(!event.shiftKey&&document.activeElement===controls.at(-1)){event.preventDefault();controls[0].focus();}
+        }
     });
-    $(document).on('click', '[data-closure-new], [data-closure-edit]', function () {
-        const item = $(this).data('closure') || {};
-        const $form = $modal.find('[data-closure-form]').removeClass('hidden');
-        $form[0].reset();
-        $form.find('[name="id"]').val(item.id || '');
-        $form.find('[name="data_inicio"]').val(item.data_inicio || '');
-        $form.find('[name="data_fim"]').val(item.data_fim || '');
-        $form.find('[name="motivo"]').val(item.motivo || '');
-        $form.find('[data-closure-form-title]').text(item.id ? 'Editar período' : 'Novo período');
-        $form.find('[name="data_inicio"]').trigger('focus');
+    $(document).on('click','[data-schedule-closures]',function(){begin($(this).closest('[data-schedule-closures-panel]'));});
+    $(document).on('click','[data-closure-edit]',function(){begin($(this).closest('[data-schedule-closures-panel]'),$(this).data('closure'));});
+    $(document).on('click','[data-closure-reload]',function(){load($(this).closest('[data-schedule-closures-panel]'));});
+    $(document).on('change','[data-closure-schedule]',function(){if(this.checked)selected.add(Number(this.value));else selected.delete(Number(this.value));updateSelection();});
+    $(document).on('change','[data-closure-all], [data-closure-location-all]',function(){
+        const checked=this.checked;
+        const $inputs=$(this).is('[data-closure-all]')?$selection.find('[data-closure-schedule]'):$(this).closest('details').find('[data-closure-schedule]');
+        $inputs.each(function(){if(checked)selected.add(Number(this.value));else selected.delete(Number(this.value));});updateSelection();
     });
-    $(document).on('click', '[data-closure-cancel]', function () { $modal.find('[data-closure-form]').addClass('hidden'); });
-    $(document).on('submit', '[data-closure-form]', function (event) {
-        event.preventDefault();
-        const $form = $(this);
-        request({ id: $form.find('[name="id"]').val(), data_inicio: $form.find('[name="data_inicio"]').val(), data_fim: $form.find('[name="data_fim"]').val(), motivo: $form.find('[name="motivo"]').val() }, 'POST');
+    $(document).on('click','[data-closure-next]',function(){
+        if(!selected.size)return;
+        const $list=$period.find('[data-closure-selected]').empty();
+        context.schedules.filter(schedule=>selected.has(Number(schedule.id))).forEach(schedule=>$('<li>',{text:schedule.local_nome+' — '+scheduleLabel(schedule)}).appendTo($list));
+        hide($selection);show($period);
     });
-    $(document).on('click', '[data-closure-delete]', function () {
-        if (window.confirm('Excluir este período de agenda fechada?')) request({ acao: 'excluir', id: $(this).attr('data-closure-delete') }, 'POST');
+    $(document).on('click','[data-closure-back]',function(){hide($period);show($selection);});
+    $(document).on('click','[data-closure-close], #schedule-closures-modal, #schedule-closures-selection-modal, [data-closure-list-modal]',function(event){if(event.target===this&&!busy)hide($(this).closest('.popup-overlay'));});
+    $(document).on('submit','[data-closure-form]',function(event){
+        event.preventDefault();event.stopImmediatePropagation();
+        const data={horarios:JSON.stringify(Array.from(selected)),registros:JSON.stringify(editing?editing.registros:[])};
+        $(this).serializeArray().forEach(field=>data[field.name]=field.value);
+        mutate(data,function(){hide($period);});
     });
+    $(document).on('click','[data-closure-delete]',function(){
+        if(busy||!window.confirm('Excluir este período de agenda fechada dos horários listados?'))return;
+        $panel=$(this).closest('[data-schedule-closures-panel]');context=$panel.data('closureContext');
+        mutate({acao:'excluir',registros:JSON.stringify($(this).data('closure').registros)});
+    });
+
 }(window, window.jQuery));
 (function (window, $) {
     window.App.admin.reloadClassStatus = function ($browser, changedField, changedValue) {

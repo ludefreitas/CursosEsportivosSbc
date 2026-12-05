@@ -114,7 +114,6 @@
             $('.site-header-access').append($('<span>', { class: 'header-authenticated-name' }).append('Olá, ', $('<strong>', { text: String(userName || 'Usuário') })));
 
             const navItems = [
-                '<a href="' + App.core.buildUrl('/') + '" class="nav-color-orange">Cursos</a>',
                 '<a href="' + App.core.buildUrl('/blog') + '" class="nav-color-red">Blog</a>',
                 '<a href="' + App.core.buildUrl('/dashboard') + '" class="nav-color-teal" data-profile-completion-link="' + profileCompletionRequired + '">Meu painel</a>'
             ];

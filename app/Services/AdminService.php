@@ -2943,7 +2943,34 @@ class AdminService
             ':data_agendada' => $occurrenceDate->format('Y-m-d H:i:s'),
         ]);
 
-        return $this->hydrateManagementBookingsRows($stmt->fetchAll(PDO::FETCH_ASSOC));
+        $rows = $this->hydrateManagementBookingsRows($stmt->fetchAll(PDO::FETCH_ASSOC));
+        if ($rows === []) return [];
+        $personIds = array_values(array_unique(array_map('intval', array_column($rows, 'pessoa_id'))));
+        $health = $pdo->prepare("SELECT p.id AS pessoa_id,
+                COALESCE(aic.id, ac.id) AS atestado_clinico_validado_id,
+                COALESCE(aic.validade_certificado, ac.validade_certificado) AS atestado_clinico_validade,
+                CASE WHEN aic.id IS NOT NULL THEN 'importado' WHEN ac.id IS NOT NULL THEN 'interno' ELSE '' END AS atestado_clinico_origem,
+                CASE WHEN aic.id IS NOT NULL THEN 'validado' ELSE ac.status_validacao END AS atestado_clinico_status,
+                CASE WHEN aic.id IS NULL THEN ac.id ELSE NULL END AS atestado_clinico_arquivo_id,
+                CASE WHEN ac.id IS NOT NULL AND (ac.validado_em IS NULL OR ac.validado_em < COALESCE(ac.updated_at, ac.created_at)) THEN 1 ELSE 0 END AS atestado_clinico_novo_envio,
+                COALESCE(aid.id, ad.id) AS atestado_dermatologico_validado_id,
+                COALESCE(aid.validade_certificado, ad.validade_certificado) AS atestado_dermatologico_validade,
+                CASE WHEN aid.id IS NOT NULL THEN 'importado' WHEN ad.id IS NOT NULL THEN 'interno' ELSE '' END AS atestado_dermatologico_origem,
+                CASE WHEN aid.id IS NOT NULL THEN 'validado' ELSE ad.status_validacao END AS atestado_dermatologico_status,
+                CASE WHEN aid.id IS NULL THEN ad.id ELSE NULL END AS atestado_dermatologico_arquivo_id,
+                CASE WHEN ad.id IS NOT NULL AND (ad.validado_em IS NULL OR ad.validado_em < COALESCE(ad.updated_at, ad.created_at)) THEN 1 ELSE 0 END AS atestado_dermatologico_novo_envio
+            FROM pessoas p
+            LEFT JOIN atestados_saude ac ON ac.id=(SELECT a.id FROM atestados_saude a WHERE a.pessoa_id=p.id AND a.tipo_atestado='clinico' ORDER BY a.id DESC LIMIT 1)
+            LEFT JOIN atestados_saude ad ON ad.id=(SELECT a.id FROM atestados_saude a WHERE a.pessoa_id=p.id AND a.tipo_atestado='dermatologico' ORDER BY a.id DESC LIMIT 1)
+            LEFT JOIN atestados_saude_importados aic ON ac.id IS NULL AND aic.id=(SELECT ai.id FROM atestados_saude_importados ai WHERE ai.cpf=p.cpf AND ai.tipo_atestado='clinico' AND ai.status_importacao='ativo' ORDER BY ai.data_atualizacao_origem DESC, ai.id_externo DESC LIMIT 1)
+            LEFT JOIN atestados_saude_importados aid ON ad.id IS NULL AND aid.id=(SELECT ai.id FROM atestados_saude_importados ai WHERE ai.cpf=p.cpf AND ai.tipo_atestado='dermatologico' AND ai.status_importacao='ativo' ORDER BY ai.data_atualizacao_origem DESC, ai.id_externo DESC LIMIT 1)
+            WHERE p.id IN (" . implode(',', array_fill(0, count($personIds), '?')) . ")");
+        $health->execute($personIds);
+        $byPerson = [];
+        foreach ($health->fetchAll(PDO::FETCH_ASSOC) as $record) $byPerson[(int) $record['pessoa_id']] = $record;
+        foreach ($rows as &$row) $row = array_merge($row, $byPerson[(int) $row['pessoa_id']] ?? []);
+        unset($row);
+        return $rows;
     }
 
     /**

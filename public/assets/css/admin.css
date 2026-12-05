@@ -1406,7 +1406,7 @@
     filter: none !important;
 }
 .admin-booking-occurrence-card {
-    width: min(1180px, 100%);
+    width: min(1280px, 100%);
 }
 .admin-booking-occurrence-card .table-wrap {
     max-width: 100%;
@@ -2488,3 +2488,57 @@
 .stack-form .identity-correction-filter-group .checkbox-chip { display: flex; flex-direction: row; align-items: center; gap: 8px; margin: 6px 0; padding: 8px 10px; }
 .stack-form .health-validation-filter-group input,
 .stack-form .identity-correction-filter-group input { width: auto; margin: 0; }
+
+/* A chamada da agenda mantém linhas compactas e os documentos antes do PAR-Q. */
+#admin-booking-occurrence-modal-content { display: block; height: auto; min-height: 0; }
+.admin-booking-occurrence-table { height: auto; min-height: 0; }
+.admin-booking-occurrence-table :is(thead, tbody, tr, th, td) { height: auto; min-height: 0; }
+.admin-booking-occurrence-table :is(th, td) { vertical-align: top; padding-block: 12px; }
+.admin-booking-occurrence-table .admin-booking-person-details { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; line-height: 1.4; }
+.admin-booking-occurrence-table .admin-booking-person-details > * + *::before { content: none; }
+.admin-booking-occurrence-table .admin-booking-certificates { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 12px; }
+.admin-booking-occurrence-table .admin-booking-certificates > span { white-space: nowrap; }
+.admin-booking-occurrence-table .health-certificate-new-submission { white-space: normal; }
+@media (min-width: 1001px) {
+    .admin-booking-occurrence-table .admin-booking-certificates { flex-wrap: nowrap; font-size: .85rem; gap: 8px; }
+    .admin-booking-occurrence-table th:nth-child(1) { width: 23%; }
+    .admin-booking-occurrence-table th:nth-child(2) { width: 36%; }
+    .admin-booking-occurrence-table th:nth-child(3) { width: 6%; }
+    .admin-booking-occurrence-table th:nth-child(4) { width: 10%; }
+    .admin-booking-occurrence-table th:nth-child(5) { width: 9%; }
+    .admin-booking-occurrence-table th:nth-child(6) { width: 10%; }
+    .admin-booking-occurrence-table th:nth-child(7) { width: 6%; }
+}
+
+.admin-booking-occurrence-table th { font-size: .85rem; overflow-wrap: normal; word-break: normal; }
+
+#admin-agenda-day-modal .admin-agenda-day-card { width: min(1280px, calc(100vw - 24px)); display: flex; flex-direction: column; max-height: calc(100dvh - 24px); overflow: hidden; }
+#admin-agenda-day-modal .admin-agenda-day-options { overflow-y: auto; min-height: 0; display: grid; gap: 14px; }
+.admin-agenda-day-group { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.admin-agenda-day-group > summary { cursor: pointer; padding: 14px 16px; background: #edf5fa; }
+.admin-agenda-day-group > summary strong { margin-right: 12px; }
+.admin-agenda-day-roster { min-width: 0; }
+.admin-agenda-day-roster > p, .admin-agenda-day-roster > .btn { margin: 12px; }
+#admin-agenda-day-modal .popup-actions, #admin-agenda-day-modal .popup-head { flex: 0 0 auto; }
+
+#admin-agenda-day-modal .admin-agenda-day-options { grid-auto-rows: max-content; }
+.admin-agenda-day-group > summary .admin-weekday-toggle-icon { display: inline-block; transition: transform .15s; }
+.admin-agenda-day-group[open] > summary .admin-weekday-toggle-icon { transform: rotate(90deg); }
+
+body:has(#admin-agenda-day-modal) :is(#admin-booking-justification-modal, #modality-evaluation-modal, #staff-notification-modal) { z-index: 10050; }
+
+.schedule-closures-panel { margin: 16px 0; padding: 16px; border: 1px solid var(--line); border-radius: 14px; }
+.schedule-closures-card { width: min(900px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); display: flex; flex-direction: column; overflow: hidden; }
+.schedule-closures-card > .popup-body, .schedule-closures-card > form { overflow-y: auto; min-height: 0; }
+.schedule-closures-card .popup-head, .schedule-closures-card > .popup-actions { flex-shrink: 0; }
+.schedule-closure-location { margin-top: 12px; border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+.schedule-closure-location > summary { cursor: pointer; font-weight: 700; padding: 6px; }
+.schedule-closure-option { display: flex; gap: 10px; align-items: flex-start; padding: 10px; }
+.schedule-closure-option input { flex: 0 0 auto; width: auto; margin-top: 3px; }
+.schedule-closure-row > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+.schedule-closure-row .chip { margin-left: 10px; }
+#schedule-closures-selection-modal, #schedule-closures-modal { z-index: 10060; }
+
+.schedule-closures-card .popup-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: flex-end; }
+
+[data-closure-list-modal] { z-index: 10055; }

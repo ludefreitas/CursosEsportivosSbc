@@ -2,6 +2,7 @@
 $occurrence = $occurrence ?? [];
 $bookings = $bookings ?? [];
 $parQRecords = \App\Services\ParQService::summaries(array_column($bookings ?? [], 'pessoa_id'));
+require __DIR__ . '/attendance_health_certificates.php';
 $currentAdminName = (string) ($currentAdminName ?? '');
 ?>
 <div class="admin-popup-head">
@@ -25,7 +26,7 @@ $currentAdminName = (string) ($currentAdminName ?? '');
             <thead>
                 <tr>
                     <th>Pessoa</th>
-                    <th>PAR-Q</th>
+                    <th><?php echo !empty($internView) ? 'PAR-Q' : 'Atestados e PAR-Q'; ?></th>
                     <th>Chamada</th>
                     <th>Status</th>
                     <th>Motivo da justificativa</th>
@@ -39,7 +40,12 @@ $currentAdminName = (string) ($currentAdminName ?? '');
                     $canManageAttendance = (int) ($booking['chamada_liberada'] ?? 0) === 1;
                     $bookingStatus = (string) ($booking['status'] ?? 'agendado');
                     ?>
-                    <tr data-booking-row="<?php echo e((string) $booking['id']); ?>">
+                    <?php
+                    $cs = $certificateState($booking['atestado_clinico_validado_id'] ?? null, $booking['atestado_clinico_validade'] ?? null, (string) ($booking['atestado_clinico_status'] ?? ''));
+                    $ds = $certificateState($booking['atestado_dermatologico_validado_id'] ?? null, $booking['atestado_dermatologico_validade'] ?? null, (string) ($booking['atestado_dermatologico_status'] ?? ''));
+                    $background = !empty($internView) ? '#fff' : 'linear-gradient(90deg,' . $stateColor[$cs] . ' 0%,' . $stateColor[$cs] . ' 44%,' . $stateColor[$ds] . ' 56%,' . $stateColor[$ds] . ' 100%)';
+                    ?>
+                    <tr style="background:<?php echo e($background); ?>" data-booking-row="<?php echo e((string) $booking['id']); ?>">
                         <td data-label="Pessoa" class="admin-booking-person-inline">
                             <div class="admin-booking-person-details">
                                 <strong><?php echo e((string) ($booking['nome_completo'] ?? '')); ?></strong>
@@ -52,7 +58,7 @@ $currentAdminName = (string) ($currentAdminName ?? '');
                                 <?php if (empty($internView)) { ?><button type="button" class="link-button" data-notification-send="agendamento" data-booking-id="<?php echo e((string) $booking['id']); ?>">Notificar responsável</button><?php } ?>
                             </div>
                         </td>
-                        <td data-label="PAR-Q"><?php $parQPersonId = (int) ($booking['pessoa_id'] ?? 0); $parQStaff = true; $parQRecord = $parQRecords[$parQPersonId] ?? null; require ROOT_PATH . '/app/Views/partials/par_q_link.php'; ?></td>
+                        <td data-label="Atestados e PAR-Q"><div class="class-attendance-certificates admin-booking-certificates"><?php if (empty($internView)) { ?><span><?php $renderCertificate($booking, 'clinico', 'Atestado clínico'); ?></span><span><?php $renderCertificate($booking, 'dermatologico', 'Atestado dermatológico'); ?></span><?php } ?><span><?php $parQPersonId = (int) ($booking['pessoa_id'] ?? 0); $parQStaff = true; $parQRecord = $parQRecords[$parQPersonId] ?? null; require ROOT_PATH . '/app/Views/partials/par_q_link.php'; ?></span></div></td>
                         <td data-label="Chamada" data-booking-short-status="1"><strong><?php echo e((string) ($booking['status_sigla'] ?? '-')); ?></strong></td>
                         <td data-label="Status" data-booking-status-cell="1">
                             <span class="chip admin-booking-status-chip admin-booking-status-<?php echo e($bookingStatus); ?>" data-booking-status-chip="1">

@@ -1076,16 +1076,16 @@ class ProfessorController extends Controller
     {
         $user = $this->assertProfessorMutationAccess();
         try {
-            $scheduleId = (int) ($_GET['horario_id'] ?? $_POST['horario_id'] ?? 0);
-            $schedule = $this->adminService->getWeeklyScheduleDetails($scheduleId, (int) $user['conta_id']);
+            $schedules = $this->adminService->listWeeklySchedulesForManagement(0, 0, (int) $user['conta_id']);
             $service = new \App\Services\ScheduleClosureService();
+            $_SESSION['schedule_closures_csrf'] ??= bin2hex(random_bytes(32));
             if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-                if (($_POST['acao'] ?? '') === 'excluir') $service->delete($scheduleId, (int) ($_POST['id'] ?? 0), (int) $user['conta_id']);
-                else $service->save($scheduleId, (int) $user['conta_id'], $_POST);
+                if (!is_string($_POST['csrf'] ?? null) || !hash_equals($_SESSION['schedule_closures_csrf'], $_POST['csrf'])) throw new \RuntimeException('Sessão inválida. Abra novamente os períodos de fechamento.');
+                $service->mutateBatch($schedules, (int) $user['conta_id'], $_POST);
             }
-            $this->jsonResponse(['success' => true, 'items' => $service->list($scheduleId), 'schedule' => ['id' => $scheduleId, 'local_nome' => $schedule['local_nome'], 'modalidade_nome' => $schedule['modalidade_nome'], 'hora_inicio' => $schedule['hora_inicio'], 'hora_fim' => $schedule['hora_fim']]]);
+            $this->jsonResponse(array_merge(['success'=>true, 'csrf'=>$_SESSION['schedule_closures_csrf']], $service->context($schedules)));
         } catch (\Throwable $e) {
-            $this->jsonResponse(['success' => false, 'message' => $e->getMessage()], 422);
+            $this->jsonResponse(['success'=>false, 'message'=>$e->getMessage()], 422);
         }
     }
 }
