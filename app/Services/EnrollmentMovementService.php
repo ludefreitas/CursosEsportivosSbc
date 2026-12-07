@@ -72,7 +72,20 @@ class EnrollmentMovementService
         $destinations=array_values(array_filter($destinations,fn($dest)=>!$this->destinationClosed($dest)));
         $assigned=array_fill_keys(array_column($this->rows('SELECT turma_id FROM turmas_professores WHERE professor_conta_id=?',[$actor]),'turma_id'),true);
         foreach($destinations as &$dest){$dest['pertence_ao_professor']=(int)$dest['professor_conta_id']===$actor||isset($assigned[$dest['id']]);$dest['descricao']='['.$dest['id'].'] '.$dest['nome'].' · '.$dest['modalidade'].' · '.($dest['apelido_local']?:$dest['nome_local']).' · '.CourseInterestService::describeSchedule($dest).' · '.$dest['temporada'].' · Professor principal: '.($dest['professor_principal_nome']?:'Não atribuído');}unset($dest);
-        return ['origem'=>['id'=>$source,'nome'=>$class['nome'],'modalidade_id'=>(int)$class['modalidade_id']], 'inscricoes'=>$this->annotate($items),'destinos'=>$destinations];
+        $seasons=$this->rows('SELECT te.id,te.nome,te.status,COUNT(t.id) AS total_turmas
+            FROM temporadas te LEFT JOIN turmas t ON t.temporada_id=te.id AND t.id<>?
+            GROUP BY te.id,te.nome,te.status,te.data_inicio ORDER BY te.data_inicio DESC,te.nome,te.id',[$source]);
+        $counts=array_count_values(array_map('intval',array_column($destinations,'temporada_id')));
+        foreach($seasons as &$season){
+            $season['turmas_disponiveis']=$counts[(int)$season['id']]??0;
+            $season['motivo_indisponibilidade']=$season['turmas_disponiveis']>0?'':(
+                $season['status']==='encerrada'?'Esta temporada está encerrada e não pode receber inscrições.':(
+                    (int)$season['total_turmas']===0?'Esta temporada não possui outra turma cadastrada para receber a inscrição.':
+                    'Esta temporada não possui turma de destino apta: as turmas estão inativas, encerradas ou com a data de término ultrapassada.'
+                )
+            );
+        }unset($season);
+        return ['origem'=>['id'=>$source,'nome'=>$class['nome'],'modalidade_id'=>(int)$class['modalidade_id']], 'inscricoes'=>$this->annotate($items),'destinos'=>$destinations,'temporadas'=>$seasons];
     }
     private function reorder(int $class): void {
         foreach(['geral','pcd','plm','pvs'] as $public){

@@ -51,7 +51,7 @@ final class AgendaChartService
     private function filters(array $input): array
     {
         $f = [];
-        foreach (['from'=>$this->now()->format('Y-m-01'), 'to'=>$this->now()->format('Y-m-d')] as $key=>$default) {
+        foreach (['from'=>$this->now()->format('Y-m-01'), 'to'=>$this->now()->format('Y-m-d'), 'created_from'=>$input['from']??$this->now()->format('Y-m-01'), 'created_to'=>$input['to']??$this->now()->format('Y-m-d')] as $key=>$default) {
             $v = $input[$key] ?? $default;
             if (!is_string($v)) throw new RuntimeException('Informe datas válidas.');
             $d = DateTimeImmutable::createFromFormat('!Y-m-d', $v);
@@ -59,6 +59,7 @@ final class AgendaChartService
             $f[$key] = $v;
         }
         if ($f['to'] < $f['from'] || (new DateTimeImmutable($f['from']))->diff(new DateTimeImmutable($f['to']))->days > 365) throw new RuntimeException('Selecione um intervalo de até 366 dias, com a data final igual ou posterior à inicial.');
+        if ($f['created_to'] < $f['created_from'] || (new DateTimeImmutable($f['created_from']))->diff(new DateTimeImmutable($f['created_to']))->days > 365) throw new RuntimeException('Selecione um intervalo de criação das reservas de até 366 dias.');
         foreach (['type'=>['weekly','special'], 'public'=>array_merge([''],array_keys(self::PUBLICS)), 'period'=>array_merge([''],array_keys(self::PERIODS)), 'weekday'=>['','1','2','3','4','5','6','7'], 'status'=>['','agendado','presente','falta','justificado','cancelado','inscrito']] as $key=>$allowed) {
             $v=$input[$key]??($key==='type'?'weekly':'');
             if (!is_string($v) || !in_array($v,$allowed,true)) throw new RuntimeException('Filtro inválido: '.$key.'.');
@@ -85,6 +86,7 @@ final class AgendaChartService
             throw new RuntimeException('O painel do professor está disponível para horários semanais vinculados à conta.');
         }
         $result = $this->build($f);
+        $result['booking_creation'] = $this->bookingCreation($f);
         if (($input['compare']??'')==='1') {
             $days=(new DateTimeImmutable($f['from']))->diff(new DateTimeImmutable($f['to']))->days+1;
             $previous=$f; $previous['to']=(new DateTimeImmutable($f['from']))->modify('-1 day')->format('Y-m-d');
@@ -93,6 +95,35 @@ final class AgendaChartService
             $result['comparison']=['from'=>$previous['from'],'to'=>$previous['to'],'totals'=>$other['totals']];
         }
         return $result;
+    }
+    /** Conta reservas pela criação, independentemente do intervalo da sessão. */
+    private function bookingCreation(array $f): array
+    {
+        $special = $f['type'] === 'special';
+        [$scope, $params] = $special ? ['1=1', []] : $this->professorScope();
+        $params += [':created_start'=>$f['created_from'].' 00:00:00', ':created_end'=>(new DateTimeImmutable($f['created_to']))->modify('+1 day')->format('Y-m-d').' 00:00:00'];
+        $table = $special ? 'agenda_horarios_especiais_inscricoes' : 'agendamentos';
+        $schedule = $special ? 'agenda_horarios_especiais' : 'horarios_semanais';
+        $foreignKey = $special ? 'agenda_horario_especial_id' : 'horario_semanal_id';
+        $occurrence = $special ? 's.data_inicio' : 'a.data_agendada';
+        $records = $this->query("SELECT DATE(a.created_at) AS created_date, SUBSTR(a.created_at,12,2) AS created_hour, $occurrence AS occurrence,
+            s.local_treino_id, s.modalidade_id, s.espaco_treino_id, a.publico_alvo, a.status, COUNT(*) AS total
+            FROM $table a JOIN $schedule s ON s.id=a.$foreignKey
+            WHERE $scope AND a.created_at>=:created_start AND a.created_at<:created_end
+            GROUP BY DATE(a.created_at), SUBSTR(a.created_at,12,2), $occurrence, s.local_treino_id, s.modalidade_id, s.espaco_treino_id, a.publico_alvo, a.status", $params);
+        $weekdays = [];
+        for ($day=1; $day<=7; $day++) $weekdays[$day] = ['weekday'=>$day, 'count'=>0, 'cancelled'=>0];
+        $hours = [];
+        for ($hour=0; $hour<24; $hour++) $hours[$hour] = ['hour'=>$hour, 'count'=>0];
+        foreach ($records as $record) {
+            if ($f['public'] && $record['publico_alvo'] !== $f['public']) continue;
+            if (!$this->matches($record, $f, substr($record['occurrence'],0,10), substr($record['occurrence'],11,8))) continue;
+            $day = (int)(new DateTimeImmutable($record['created_date']))->format('N');
+            $weekdays[$day]['count'] += (int)$record['total'];
+            $hours[(int)$record['created_hour']]['count'] += (int)$record['total'];
+            if ($record['status'] === 'cancelado') $weekdays[$day]['cancelled'] += (int)$record['total'];
+        }
+        return ['from'=>$f['created_from'], 'to'=>$f['created_to'], 'total'=>array_sum(array_column($weekdays,'count')), 'weekdays'=>array_values($weekdays), 'hours'=>array_values($hours)];
     }
     private function matches(array $s, array $f, string $date, string $time): bool
     {

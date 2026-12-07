@@ -18,6 +18,10 @@ Os rankings de locais, modalidades, espaços e horários podem ser ordenados por
 
 ## Regras dos indicadores
 
+- **Horários em que os agendamentos são feitos:** distribuição em 24 faixas de uma hora pela criação da reserva. O resumo destaca os dias da semana e as faixas horárias com mais agendamentos, incluindo todos os empatados. Os dois picos são calculados separadamente e não significam necessariamente uma combinação de dia e hora. Usa os mesmos filtros e contagem do gráfico de criação por dia da semana.
+
+- **Agendamentos feitos por dia da semana:** usa `created_at`, a data em que a reserva foi registrada, e não o dia marcado para o treino. Mostra os sete dias, incluindo zeros, no painel de gráficos e no detalhamento. Os campos **Criação das reservas: data inicial/final** definem um intervalo independente das datas das sessões (até 366 dias). Inclui reservas posteriormente canceladas e demais status, pois mede a atividade de agendamento; o filtro de status não altera essa contagem. Os filtros de local, modalidade, espaço, público, período, dia da semana e horário continuam relativos à sessão reservada. O escopo de professor também é respeitado. Conta registros, sem identificar usuários nem contar pessoas únicas.
+
 - **Oferta:** vagas-sessão por público. A capacidade é somada uma vez por ocorrência, incluindo sessões sem reservas. Não é quantidade de pessoas únicas.
 - **Reservas válidas:** agendado, presente, falta e justificado; nos especiais, inscrito. Cancelado não ocupa vagas. Outros status aparecem separadamente.
 - **Disponíveis:** soma de `máximo(0, oferta − reservas)` por sessão e público, sem compensar excesso de uma categoria com sobra de outra.

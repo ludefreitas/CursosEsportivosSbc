@@ -60,6 +60,18 @@
         const p=[...d.groups.period],sought=p.reduce((best,r)=>r.reserved>(best?.reserved||0)?r:best,null),frequent=p.reduce((best,r)=>r.present>(best?.present||0)?r:best,null);
         this.q('[data-agenda-highlights]').textContent='Período mais procurado: '+(sought?periods[sought.name]+' ('+number(sought.reserved)+' reservas)':'—')+'. Período mais frequentado: '+(attendance&&frequent?periods[frequent.name]+' ('+number(frequent.present)+' presenças)':'—')+'.';
         this.ranks();
+        const creation=d.booking_creation,bookingTarget=this.q('[data-agenda-booking-weekdays]');
+        if(creation&&bookingTarget){
+            const maxCreated=Math.max(1,...creation.weekdays.map(row=>row.count));
+            bookingTarget.innerHTML=creation.weekdays.map(row=>this.bar(days[row.weekday-1],row.count,maxCreated,'--chart-offered')).join('');
+            this.q('[data-agenda-booking-summary]').textContent=date(creation.from)+' a '+date(creation.to)+' · '+number(creation.total)+' agendamentos feitos no intervalo.';
+            const hours=creation.hours||[],maxHour=Math.max(0,...hours.map(row=>row.count)),maxDay=Math.max(0,...creation.weekdays.map(row=>row.count));
+            const hourLabel=hour=>String(hour).padStart(2,'0')+'h a '+String(hour).padStart(2,'0')+'h59';
+            const leaders=creation.total?' Dia(s) com mais agendamentos: '+creation.weekdays.filter(row=>row.count===maxDay).map(row=>days[row.weekday-1]).join(', ')+' ('+number(maxDay)+' cada). Horário(s) com mais agendamentos: '+hours.filter(row=>row.count===maxHour).map(row=>hourLabel(row.hour)).join(', ')+' ('+number(maxHour)+' cada).':' Nenhum agendamento feito no intervalo.';
+            this.q('[data-agenda-booking-summary]').textContent+=leaders;
+            const hoursTarget=this.q('[data-agenda-booking-hours]');
+            if(hoursTarget)hoursTarget.innerHTML=hours.map(row=>this.bar(hourLabel(row.hour),row.count,Math.max(1,maxHour),'--chart-purple')).join('');
+        }
         const maxPeriod=Math.max(1,...p.map(r=>r.reserved),...p.map(r=>r.present));
         this.q('[data-agenda-periods]').innerHTML=Object.entries(periods).map(([key,label])=>{const r=p.find(x=>x.name===key);return '<div class="agenda-series"><h4>'+label+'</h4>'+this.bar('Reservas',r?.reserved||0,maxPeriod,'--chart-offered')+this.bar('Presenças',attendance?(r?.present||0):null,maxPeriod,'--chart-available')+'</div>';}).join('');
         const statuses=attendance?[['Presenças','present'],['Faltas não justificadas','absent'],['Faltas justificadas','justified'],['Passados sem chamada','pending'],['Agendamentos futuros','future'],['Cancelamentos','cancelled'],['Outros status','other']]:[['Inscrições passadas sem chamada','unassessed'],['Inscrições futuras','future'],['Cancelamentos','cancelled'],['Outros status','other']];

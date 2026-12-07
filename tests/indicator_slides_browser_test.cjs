@@ -21,13 +21,22 @@ const root = path.resolve(__dirname, '..');
                 const deck = page.locator('[data-indicator-slides]');
                 await deck.waitFor();
                 if (domain === 'agenda') {
+                    await page.locator('[data-agenda-stats] strong').first().waitFor({ state: 'attached' });
                     await page.locator('.people-chart-filters > summary').click();
                     const form = page.locator('[data-agenda-form]');
                     await form.locator('[name=from]').fill('2026-10-01');
                     await form.locator('[name=to]').fill('2026-10-31');
+                    await form.locator('[name=created_from]').fill('2026-10-01');
+                    await form.locator('[name=created_to]').fill('2026-10-31');
                     await form.locator('[name=compare]').check();
                     await form.locator('[type=submit]').click();
                     await page.waitForFunction(() => !document.querySelector('[data-agenda-charts]').hasAttribute('aria-busy'));
+                    await page.waitForFunction(() => document.querySelectorAll('[data-indicator-slides] .people-chart-stat strong')[1]?.textContent === '66').catch(async error => {
+                        console.error(await page.locator('[data-agenda-error]').textContent());
+                        console.error(await form.evaluate(node => [...new FormData(node).entries()]));
+                        console.error(await deck.locator('.people-chart-stat').allTextContents());
+                        throw error;
+                    });
                 }
                 assert(await deck.locator('.people-slide-thumbnail').count() > 20);
                 assert.equal(await deck.locator('.people-slide:not([hidden])').count(), 1);
@@ -84,8 +93,13 @@ const root = path.resolve(__dirname, '..');
                 if (domain === 'agenda') {
                     await page.locator('[data-agenda-measure]').selectOption('present');
                     assert.match(await deck.locator('.people-slide.is-active h3').innerText(), /Ocupação/);
-                    await deck.locator('.people-slide-thumbnail').first().click();
+                    await deck.locator('.people-slide-thumbnail').filter({ hasText: 'Presenças por modalidade' }).first().click();
                     assert.match(await deck.locator('.people-slide.is-active h3').innerText(), /Presenças/);
+                    await deck.locator('.people-slide-thumbnail').filter({ hasText: 'Agendamentos feitos por dia da semana' }).click();
+                    assert.match(await deck.locator('.people-slide.is-active').innerText(), /Sábado/);
+                    assert.match(await deck.locator('.people-slide.is-active').innerText(), /Mais agendamentos: Sábado \(5 cada\)/);
+                    await deck.locator('.people-slide-thumbnail').filter({ hasText: 'Horários em que os agendamentos são feitos' }).first().click();
+                    assert.match(await deck.locator('.people-slide.is-active').innerText(), /Mais agendamentos: 09h a 09h59 \(5 cada\)/);
                 } else {
                     await page.locator('[data-chart-professor]').selectOption('101');
                     await deck.locator('.people-slide-thumbnail').filter({ hasText: 'Professor principal · Turmas' }).first().click();

@@ -15,6 +15,8 @@ $today = new \DateTimeImmutable('now', new \DateTimeZone('America/Sao_Paulo'));
             <?php } ?>
             <label>Data inicial da sessão<input type="date" name="from" value="<?php echo $today->format('Y-m-01'); ?>" required></label>
             <label>Data final da sessão<input type="date" name="to" value="<?php echo $today->format('Y-m-d'); ?>" required></label>
+            <label>Criação das reservas: data inicial<input type="date" name="created_from" value="<?php echo $today->format('Y-m-01'); ?>" required></label>
+            <label>Criação das reservas: data final<input type="date" name="created_to" value="<?php echo $today->format('Y-m-d'); ?>" required></label>
             <?php foreach (['locations'=>'Locais', 'modalities'=>'Modalidades', 'spaces'=>'Espaços'] as $key=>$label) { ?>
                 <label><?php echo $label; ?><select name="<?php echo $key; ?>[]" multiple size="4" aria-describedby="agenda-multiple-help"><?php foreach ($options[$key] as $item) { $name = $key==='locations' ? (trim((string)($item['apelido_local']??'')) ?: $item['nome']) : $item['nome']; ?><option value="<?php echo (int)$item['id']; ?>"><?php echo e($name); ?></option><?php } ?></select></label>
             <?php } ?>
@@ -42,6 +44,8 @@ $today = new \DateTimeImmutable('now', new \DateTimeZone('America/Sao_Paulo'));
         <p data-agenda-highlights></p>
         <label class="agenda-measure">Comparar rankings por<select data-agenda-measure><option value="reserved">Reservas válidas</option><option value="present">Presenças</option><option value="occupancy">Ocupação (%)</option><option value="absent">Faltas não justificadas</option><option value="justified">Faltas justificadas</option><option value="attendance">Comparecimento (%)</option></select></label>
         <div class="chart-panel-grid">
+            <section class="content-card chart-panel"><h3>Horários em que os agendamentos são feitos</h3><div data-agenda-booking-hours></div><p class="muted">Faixas de uma hora, pela criação da reserva. Exemplo: 18h a 18h59. Não representa o horário marcado para o treino.</p></section>
+            <section class="content-card chart-panel"><h3>Agendamentos feitos por dia da semana</h3><div data-agenda-booking-weekdays></div><p class="muted" data-agenda-booking-summary></p><p class="muted">Pela data em que o usuário fez a reserva, incluindo reservas depois canceladas. Usa o intervalo de criação das reservas, independentemente das datas das sessões. Os demais filtros de local, modalidade, espaço, público, período, dia e horário referem-se à sessão; o filtro de status não altera esta contagem.</p></section>
             <?php foreach (['modality'=>'Modalidades','local'=>'Locais','space'=>'Espaços','time'=>'Horários iniciais'] as $key=>$label) { ?><section class="content-card chart-panel"><h3><?php echo $label; ?> mais procurados e frequentados</h3><div data-agenda-rank="<?php echo $key; ?>"></div><p class="muted">Até 10 resultados. Selecione uma barra para filtrar.</p></section><?php } ?>
             <section class="content-card chart-panel"><h3>Manhã, tarde e noite</h3><div data-agenda-periods></div></section>
             <section class="content-card chart-panel"><h3>Situação dos agendamentos</h3><div data-agenda-statuses></div></section>

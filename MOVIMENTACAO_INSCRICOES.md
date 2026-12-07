@@ -10,6 +10,8 @@ A aplicação não inspeciona nem altera a estrutura do banco durante requisiç�
 
 ## Regras
 
+- O seletor de temporada de destino lista todas as temporadas cadastradas, independentemente da existência de uma turma apta. As temporadas sem destino disponível são identificadas no seletor; ao selecioná-las, o modal informa se estão encerradas, não possuem outra turma cadastrada ou se suas turmas estão inativas/encerradas/com prazo terminado. A exibição da temporada não libera um destino que esteja impedido.
+
 - Admins podem movimentar inscrições das turmas sob a área administrativa. Professores podem movimentar as turmas em que são principal ou auxiliar. Estagiários não têm acesso ao recurso.
 - Somente `matriculada`, `aguardando_matricula` e `lista_espera` podem ser enviadas. O destino conserva o status e o público. Há confirmação específica dos status aguardando matrícula e fila de espera.
 - **Copiar** cria outra inscrição, com novo ID e data de criação, mantendo a original e seus vínculos. Não copia chamadas, declarações ou notificações. Em outra modalidade, não transporta a exceção de idade da modalidade de origem. A diferença de modalidade exige confirmação específica.

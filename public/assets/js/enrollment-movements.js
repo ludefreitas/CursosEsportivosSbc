@@ -49,8 +49,8 @@
             $list.on('change',updateAll);$all.on('change',()=>{for(const row of selection.values())if(!row.$check.prop('disabled'))row.$check.prop('checked',$all.prop('checked'));updateAll();});
             $mode.on('change',()=>{for(const row of selection.values()){const blocked=$mode.val()==='substituir'&&row.item.impedimentos_substituicao.length>0;row.$check.prop('disabled',blocked);if(blocked)row.$check.prop('checked',false);}updateAll();drawDestinations();});
             const $season=$('<select>',{required:true,'data-movement-season':'1'}).append($('<option>',{value:'',text:'Selecione a temporada de destino'}));
-            const seasons=new Map(context.destinos.map(item=>[String(item.temporada_id),item.temporada]));
-            for(const [id,name] of seasons)$('<option>',{value:id,text:name}).appendTo($season);
+            const seasons=new Map((context.temporadas||context.destinos.map(item=>({id:item.temporada_id,nome:item.temporada}))).map(item=>[String(item.id),item]));
+            for(const [id,item] of seasons)$('<option>',{value:id,text:item.nome+(item.turmas_disponiveis===0?' — sem turma de destino disponível':'')}).appendTo($season);
             $('<label>').append($('<span>',{text:'Temporada de destino'}),$season).appendTo($form);
             const $local=$('<select>',{required:true,'data-movement-location':'1'});
             $('<label>').append($('<span>',{text:'Local de destino'}),$local).appendTo($form);
@@ -60,6 +60,7 @@
             function drawLocations(){
                 $local.empty().append($('<option>',{value:'',text:$season.val()?'Selecione o local de destino':'Selecione primeiro a temporada'})).prop('disabled',!$season.val());
                 const locations=new Map(context.destinos.filter(item=>String(item.temporada_id)===$season.val()).map(item=>[String(item.local_treino_id),item.apelido_local||item.nome_local]));
+                if($season.val()&&!locations.size)$local.empty().append($('<option>',{value:'',text:'Nenhum local com turma de destino disponível'})).prop('disabled',true);
                 for(const [id,name] of [...locations].sort((a,b)=>a[1].localeCompare(b[1],'pt-BR')))$('<option>',{value:id,text:name}).appendTo($local);
             }
             function drawDestinations(){
@@ -72,7 +73,8 @@
                     $radio.on('change',()=>{$dest.val(String(dest.id)).trigger('change');});
                 });
                 if(!choices.some(dest=>String(dest.id)===current))$dest.val('');
-                if(!choices.length)$('<p>',{class:'muted',text:!$season.val()?'Selecione a temporada para continuar.':!$local.val()?'Selecione o local para listar as turmas.':'Nenhuma turma compatível com a operação neste local.'}).appendTo($options);
+                const unavailable=seasons.get($season.val())?.motivo_indisponibilidade;
+                if(!choices.length)$('<p>',{class:'muted',role:'status',text:!$season.val()?'Selecione a temporada para continuar.':unavailable||(!$local.val()?'Selecione o local para listar as turmas.':'Nenhuma turma compatível com a operação neste local.')}).appendTo($options);
                 $dest.trigger('change');
             }
             $dest.on('change',()=>{const dest=context.destinos.find(item=>String(item.id)===$dest.val());$description.text(dest?((dest.pertence_ao_professor?'':'Atenção: você não integra a equipe de professores do destino. O envio exigirá sua confirmação.')+(dest.professor_conta_id?'':' Esta turma ainda não tem professor principal para realizar uma exclusão definitiva.')):'');});

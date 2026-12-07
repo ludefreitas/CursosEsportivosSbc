@@ -3,6 +3,7 @@
     const App = window.App = window.App || {};
     const date = value => String(value || '').slice(0, 10).split('-').reverse().join('/');
     const sum = rows => rows.reduce((total, row) => total + (Number(row.count) || 0), 0);
+    const number = value => Number(value || 0).toLocaleString('pt-BR');
     const labels = { offered: 'Vagas oferecidas', available: 'Vagas disponíveis', enrollments: 'Inscrições', classes: 'Turmas', reserved: 'Reservas', present: 'Presenças', absent: 'Faltas não justificadas', justified: 'Faltas justificadas', cancelled: 'Cancelamentos', pending: 'Chamadas pendentes', future: 'Agendamentos futuros', other: 'Outros status', unassessed: 'Inscrições passadas sem chamada', occupancy: 'Ocupação', attendance: 'Percentual de presença', enrolled: 'Matrículas realizadas', awaiting_enrollment: 'Aguardando matrícula', waiting_list: 'Fila de espera' };
     const periods = { manha: 'Manhã', tarde: 'Tarde', noite: 'Noite', madrugada: 'Madrugada', sem_horario: 'Sem horário' };
     const weekdays = ['Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado', 'Domingo'];
@@ -125,6 +126,18 @@
         const context = date(data.filters.from) + ' a ' + date(data.filters.to) + ' · ' + (data.filters.type === 'special' ? 'Horários especiais' : 'Horários semanais') + ' · ' + filterText(root, '[data-agenda-form]');
         const r = report('Agenda', data.generated_at, context), t = data.totals;
         r.cards = [['Sessões', t.sessions], ['Vagas oferecidas', t.offered], ['Reservas válidas', t.reserved], ['Vagas disponíveis', t.available], ['Presenças', data.attendance_available ? t.present : null]];
+        if (data.booking_creation) {
+            const creation = data.booking_creation;
+            const hourLabel = hour => String(hour).padStart(2,'0') + 'h a ' + String(hour).padStart(2,'0') + 'h59';
+            const maxDay = Math.max(0, ...creation.weekdays.map(row => row.count));
+            const maxHour = Math.max(0, ...(creation.hours || []).map(row => row.count));
+            const dayPeak = creation.total ? ' Mais agendamentos: ' + creation.weekdays.filter(row => row.count === maxDay).map(row => weekdays[row.weekday - 1]).join(', ') + ' (' + number(maxDay) + ' cada).' : ' Nenhum agendamento no intervalo.';
+            const hourPeak = creation.total ? ' Mais agendamentos: ' + (creation.hours || []).filter(row => row.count === maxHour).map(row => hourLabel(row.hour)).join(', ') + ' (' + number(maxHour) + ' cada).' : ' Nenhum agendamento no intervalo.';
+            add(r, 'booking-created-weekday', 'Agendamentos feitos por dia da semana', creation.weekdays.map(row => ({ ...row, label: weekdays[row.weekday - 1] })), 'count',
+                date(creation.from) + ' a ' + date(creation.to) + ' · Pela data em que o usuário fez a reserva, incluindo reservas depois canceladas. Independente do intervalo de datas das sessões. Demais filtros referem-se à sessão; o filtro de status não altera esta contagem.' + dayPeak, { unit: 'agendamentos' });
+            add(r, 'booking-created-hour', 'Horários em que os agendamentos são feitos', (creation.hours || []).map(row => ({ ...row, label: String(row.hour).padStart(2,'0') + 'h a ' + String(row.hour).padStart(2,'0') + 'h59' })), 'count',
+                date(creation.from) + ' a ' + date(creation.to) + ' · Horário em que a reserva foi criada, incluindo cancelamentos posteriores. Não é o horário do treino.' + hourPeak, { unit: 'agendamentos' });
+        }
         const notes = 'Oferta estimada pela grade e capacidade atuais, sem reconstituição completa das mudanças. Vagas são vagas-sessão, sem contagem de pessoas únicas. ';
         r.unavailable = data.attendance_available ? [] : ['Horários especiais sem chamada equivalente. Presenças, faltas e comparecimento indisponíveis'];
         const metric = root.querySelector('[data-agenda-measure]')?.value || 'reserved';

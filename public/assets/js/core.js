@@ -2003,16 +2003,17 @@
             function visibleFormModal(element) {
                 const modal = element && element.closest ? element.closest('.popup-overlay') : null;
                 if (!modal || modal.classList.contains('hidden') || modal.getAttribute('aria-hidden') === 'true') return null;
-                return modal.querySelector('form') ? modal : null;
+                return modal.matches('[data-confirm-modal-exit="1"]') || modal.querySelector('form') ? modal : null;
             }
 
             function modalHasChanges(modal) {
-                return Boolean(modal && modal.querySelector('form[data-confirm-modal-exit="1"], form[data-unsaved-changes="1"]'));
+                return Boolean(modal && (modal.matches('[data-confirm-modal-exit="1"]') || modal.querySelector('form[data-confirm-modal-exit="1"], form[data-unsaved-changes="1"]')));
             }
 
             function confirmExit(modal, event) {
                 if (!modalHasChanges(modal)) return true;
-                if (window.confirm('Deseja realmente sair? Os dados preenchidos serão perdidos.')) {
+                const message = modal.getAttribute('data-modal-exit-message') || 'Deseja realmente sair? Os dados preenchidos serão perdidos.';
+                if (window.confirm(message)) {
                     event.modalExitConfirmed = true;
                     return true;
                 }
@@ -2055,7 +2056,7 @@
             document.addEventListener('keydown', function (event) {
                 if (event.key !== 'Escape') return;
                 const modals = Array.from(document.querySelectorAll('.popup-overlay:not(.hidden)[aria-hidden="false"]')).reverse();
-                const modal = modals.find(function (item) { return item.querySelector('form'); });
+                const modal = modals.find(function (item) { return item.matches('[data-confirm-modal-exit="1"]') || item.querySelector('form'); });
                 if (modal) confirmExit(modal, event);
             }, true);
             window.addEventListener('beforeunload', function (event) {

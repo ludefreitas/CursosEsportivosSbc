@@ -13,6 +13,18 @@ function failsMove(callable $action,string $reason): void {try{$action();throw n
 function requestMove(array $replace=[]): array {return array_replace(['turma_origem_id'=>1,'turma_destino_id'=>2,'temporada_destino_id'=>1,'confirmar_outro_professor'=>1,'modo'=>'copiar','inscricoes'=>[1],'operacao_uuid'=>bin2hex(random_bytes(16)),'motivo'=>'Transferência solicitada','confirmar_exclusao_restrita'=>1,'status_confirmados'=>[]],$replace);}
 $db=movementDatabase();$service=new EnrollmentMovementService($db);
 $context=$service->context(1,10,false);checkMove(count($context['inscricoes'])===4,'Exibir somente os três status permitidos.');
+checkMove(count($context['temporadas'])===1 && $context['temporadas'][0]['turmas_disponiveis']===3,'Listar temporadas separadamente dos destinos.');
+$seasonDb=movementDatabase();
+$seasonDb->exec("INSERT INTO temporadas(id,nome,data_inicio,status) VALUES(2,'Planejada sem turmas','2099-01-01','planejada'),(3,'Ativa com turma inativa','2026-01-01','ativa'),(4,'Temporada encerrada','2026-01-01','encerrada');
+    INSERT INTO turmas(id,nome,temporada_id,modalidade_id,local_treino_id,professor_conta_id,ativo) VALUES(6,'Inativa',3,1,1,10,0),(7,'Encerrada',4,1,1,10,1);
+    PRAGMA query_only=ON");
+$seasonContext=(new EnrollmentMovementService($seasonDb))->context(1,10,false);
+$seasonMap=array_column($seasonContext['temporadas'],null,'id');
+checkMove(count($seasonMap)===4,'Nenhuma temporada deve desaparecer por falta de turma elegível.');
+checkMove(str_contains($seasonMap[2]['motivo_indisponibilidade'],'não possui outra turma'),'Explicar temporada ainda sem turmas.');
+checkMove(str_contains($seasonMap[3]['motivo_indisponibilidade'],'inativas'),'Explicar turma inativa sem liberar movimentação.');
+checkMove(str_contains($seasonMap[4]['motivo_indisponibilidade'],'temporada está encerrada'),'Explicar temporada encerrada.');
+checkMove(array_column($seasonContext['destinos'],'id')===array_column($context['destinos'],'id'),'Listar todas as temporadas não amplia os destinos permitidos.');
 checkMove($context['inscricoes'][0]['nome_completo']==='Aluno <teste>','Preservar nome para renderização segura.');
 failsMove(fn()=>$service->context(1,20,false),'não integra');
 failsMove(fn()=>$service->move(requestMove(),20,false),'não integra');

@@ -4,6 +4,7 @@ const root=path.resolve(__dirname,'..');
 (async()=>{
  const dir=fs.mkdtempSync(path.join(root,'tmp/movement-browser-')),database=path.join(dir,'fixture.sqlite');
  execFileSync('php',['-r',`require 'tests/fixtures/enrollment_movement_database.php'; $db=movementDatabase('sqlite:'.${JSON.stringify(database)});$db->exec("UPDATE turmas SET idade_minima=60,idade_maxima=80,sexo='feminino',vagas_geral=0,vagas_espera_geral=0,vagas_plm=0,vagas_espera_plm=0,vagas_pvs=0,vagas_espera_pvs=0 WHERE id=3");`],{cwd:root});
+ execFileSync('php',['-r',`$db=new PDO('sqlite:'.${JSON.stringify(database)});$db->exec("INSERT INTO temporadas(id,nome,data_inicio,status) VALUES(2,'Planejada sem turmas','2099-01-01','planejada'),(3,'Temporada encerrada','2026-01-01','encerrada'),(4,'Ativa sem destino','2026-01-01','ativa'); INSERT INTO turmas(id,nome,temporada_id,modalidade_id,local_treino_id,professor_conta_id,ativo) VALUES(6,'Inativa',4,1,1,10,0)");`],{cwd:root});
  const port=await new Promise(resolve=>{const s=net.createServer();s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>resolve(p));});});
  const server=spawn('php',['-d','session.save_path='+dir,'-S','127.0.0.1:'+port,'tests/fixtures/enrollment_movement_router.php'],{cwd:root,env:{...process.env,MOVEMENT_TEST_DATABASE:database},stdio:'ignore',windowsHide:true});let browser;
  try{
@@ -15,6 +16,16 @@ const root=path.resolve(__dirname,'..');
   const context=await browser.newContext({extraHTTPHeaders:{'X-Test-Role':'teacher','X-Test-Actor':'10'}}),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto(base+'/professor');await page.locator('[data-enrollment-move]').click();
   const modal=page.locator('#enrollment-movement-modal');await modal.waitFor();
+  const originalContext=await (await context.request.get(base+'/professor/inscricoes/mover?turma_id=1',{headers})).json();
+  assert.equal(originalContext.context.temporadas.length,4);
+  assert.equal(await modal.locator('[data-movement-season] option').count(),5);
+  await modal.locator('[data-movement-season]').selectOption('2');
+  assert.match(await modal.locator('[data-movement-destination-options]').innerText(),/não possui outra turma/);
+  assert(await modal.locator('[data-movement-location]').isDisabled());
+  await modal.locator('[data-movement-season]').selectOption('3');
+  assert.match(await modal.locator('[data-movement-destination-options]').innerText(),/temporada está encerrada/);
+  await modal.locator('[data-movement-season]').selectOption('4');
+  assert.match(await modal.locator('[data-movement-destination-options]').innerText(),/inativas/);
   assert.equal(await modal.locator('.enrollment-movement-row').count(),4);assert.equal(await modal.locator('teste').count(),0);
   assert.match(await modal.innerText(),/chamada registrada/);
   await modal.locator('select').nth(0).selectOption('substituir');assert(await modal.locator('input[value="5"]').isDisabled());

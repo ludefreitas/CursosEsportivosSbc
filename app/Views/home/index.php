@@ -54,7 +54,7 @@ $suggestedCourseModalities = array_slice($suggestedCourseModalities, 0, 3);
     <a href="<?php echo e(url('/dashboard')); ?>" class="btn home-navigation-profile">Meus dados</a>
 </nav>
 
-<div id="home-course-modalities-modal" class="popup-overlay hidden" aria-hidden="true">
+<div id="home-course-modalities-modal" class="popup-overlay hidden" aria-hidden="true" data-confirm-modal-exit="1" data-modal-exit-message="Deseja realmente fechar a consulta de modalidades?">
     <div class="popup-card home-all-locations-modal-card" role="dialog" aria-modal="true" aria-labelledby="home-course-modalities-title">
         <div class="popup-head">
             <div>
@@ -191,7 +191,7 @@ $suggestedCourseModalities = array_slice($suggestedCourseModalities, 0, 3);
     </div>
 </section>
 
-<div id="home-all-locations-modal" class="popup-overlay hidden" aria-hidden="true">
+<div id="home-all-locations-modal" class="popup-overlay hidden" aria-hidden="true" data-confirm-modal-exit="1" data-modal-exit-message="Deseja realmente fechar a consulta de locais?">
     <div class="popup-card home-all-locations-modal-card" role="dialog" aria-modal="true" aria-labelledby="home-all-locations-title">
         <div class="popup-head">
             <div>
@@ -214,7 +214,7 @@ $suggestedCourseModalities = array_slice($suggestedCourseModalities, 0, 3);
     </div>
 </div>
 
-<div id="home-location-modalities-modal" class="popup-overlay hidden" aria-hidden="true">
+<div id="home-location-modalities-modal" class="popup-overlay hidden" aria-hidden="true" data-confirm-modal-exit="1" data-modal-exit-message="Deseja realmente fechar a consulta de modalidades?">
     <div class="popup-card home-course-flow-modal-card" role="dialog" aria-modal="true" aria-labelledby="home-location-modalities-title">
         <div class="popup-head">
             <div><span class="eyebrow">Etapa 2 de 4</span><h3 id="home-location-modalities-title">Modalidades disponíveis</h3><p class="muted" id="home-location-modalities-subtitle"></p></div>
@@ -225,7 +225,7 @@ $suggestedCourseModalities = array_slice($suggestedCourseModalities, 0, 3);
     </div>
 </div>
 
-<div id="home-modality-locations-modal" class="popup-overlay hidden" aria-hidden="true">
+<div id="home-modality-locations-modal" class="popup-overlay hidden" aria-hidden="true" data-confirm-modal-exit="1" data-modal-exit-message="Deseja realmente fechar a consulta de centros esportivos?">
     <div class="popup-card home-course-flow-modal-card" role="dialog" aria-modal="true" aria-labelledby="home-modality-locations-title">
         <div class="popup-head">
             <div><span class="eyebrow">Etapa 2 de 4</span><h3 id="home-modality-locations-title">Centros esportivos disponíveis</h3><p class="muted" id="home-modality-locations-subtitle"></p></div>
@@ -236,7 +236,7 @@ $suggestedCourseModalities = array_slice($suggestedCourseModalities, 0, 3);
     </div>
 </div>
 
-<div id="home-location-classes-modal" class="popup-overlay hidden" aria-hidden="true">
+<div id="home-location-classes-modal" class="popup-overlay hidden" aria-hidden="true" data-confirm-modal-exit="1" data-modal-exit-message="Deseja realmente fechar a consulta de turmas?">
     <div class="popup-card home-course-flow-modal-card home-course-classes-modal-card" role="dialog" aria-modal="true" aria-labelledby="home-location-classes-title">
         <div class="popup-head">
             <div><span class="eyebrow">Etapa 3 de 4</span><h3 id="home-location-classes-title">Turmas disponíveis</h3><p class="muted" id="home-location-classes-subtitle"></p></div>
@@ -247,7 +247,7 @@ $suggestedCourseModalities = array_slice($suggestedCourseModalities, 0, 3);
     </div>
 </div>
 
-<div id="home-course-enrollment-modal" class="popup-overlay hidden" aria-hidden="true">
+<div id="home-course-enrollment-modal" class="popup-overlay hidden" aria-hidden="true" data-confirm-modal-exit="1" data-modal-exit-message="Deseja realmente fechar o formulário de inscrição?">
     <div class="popup-card home-course-flow-modal-card" role="dialog" aria-modal="true" aria-labelledby="home-course-enrollment-title">
         <div class="popup-head"><div><span class="eyebrow">Etapa 4 de 4</span><h3 id="home-course-enrollment-title">Detalhes da turma</h3><p class="muted" id="home-course-enrollment-subtitle"></p></div><button type="button" class="popup-close-icon" data-home-course-detail-close="1" aria-label="Fechar inscrição">&times;</button></div>
         <div class="popup-body" id="home-course-enrollment-content"></div>
@@ -255,7 +255,7 @@ $suggestedCourseModalities = array_slice($suggestedCourseModalities, 0, 3);
     </div>
 </div>
 
-<div id="home-course-cpf-modal" class="popup-overlay hidden" aria-hidden="true" data-cpf-enrollment-enabled="<?php echo !empty($cpfEnrollmentEnabled) ? '1' : '0'; ?>" data-cpf-only-enrollment-enabled="<?php echo !empty($cpfOnlyEnrollmentEnabled) ? '1' : '0'; ?>">
+<div id="home-course-cpf-modal" class="popup-overlay hidden" aria-hidden="true" data-confirm-modal-exit="1" data-modal-exit-message="Deseja realmente fechar o formulário de inscrição?" data-cpf-enrollment-enabled="<?php echo !empty($cpfEnrollmentEnabled) ? '1' : '0'; ?>" data-cpf-only-enrollment-enabled="<?php echo !empty($cpfOnlyEnrollmentEnabled) ? '1' : '0'; ?>">
     <div class="popup-card home-course-flow-modal-card" role="dialog" aria-modal="true" aria-labelledby="home-course-cpf-title">
         <div class="popup-head"><div><span class="eyebrow" id="home-course-cpf-step">Inscrição por CPF</span><h3 id="home-course-cpf-title">Inscreva-se</h3><p class="muted" id="home-course-cpf-subtitle">Veja quais cursos estão disponíveis para inscrição, digite o CPF.</p></div><button type="button" class="popup-close-icon" data-home-cpf-close="1" aria-label="Fechar inscrição por CPF">&times;</button></div>
         <div class="popup-body" id="home-course-cpf-content"></div>
