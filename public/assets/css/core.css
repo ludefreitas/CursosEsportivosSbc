@@ -888,6 +888,15 @@ body.pagina-error .site-nav > .inline-form .link-button,
     font-size: 10px;
     letter-spacing: 0.04em;
 }
+.dashboard-health-status-badge:has(small) {
+    flex-wrap: wrap;
+    border-radius: 12px;
+}
+.dashboard-health-status-badge > small {
+    flex-basis: 100%;
+    line-height: 1.4;
+    font-weight: 400;
+}
 .dashboard-health-status-badge.is-validado {
     background: #e5f6ea;
     border-color: #9fd0aa;

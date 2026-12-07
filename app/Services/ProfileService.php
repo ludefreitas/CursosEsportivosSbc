@@ -607,7 +607,14 @@ class ProfileService
         foreach (self::HEALTH_CERTIFICATE_TYPES as $slug => $label) {
             $certificate = $records[$slug] ?? null;
             $importedCertificate = $importedRecords[$slug] ?? null;
-            $statusMeta = $this->buildHealthCertificateStatusMeta($importedCertificate ?? $certificate);
+            $displayRecord = $certificate;
+            if ($importedCertificate !== null) {
+                $displayRecord = $importedCertificate;
+                $displayRecord['novo_em_analise'] = $certificate !== null
+                    && ($certificate['status_validacao'] ?? '') === 'pendente'
+                    && trim((string) ($certificate['observacao_validacao'] ?? '')) === '';
+            }
+            $statusMeta = $this->buildHealthCertificateStatusMeta($displayRecord);
             $certificates[] = [
                 'slug' => $slug,
                 'label' => $label,
@@ -617,6 +624,8 @@ class ProfileService
                 'status_icon' => $statusMeta['icon'],
                 'status_class' => $statusMeta['class'],
                 'status_label' => $statusMeta['label'],
+                'new_under_review' => $statusMeta['new_under_review'] ?? false,
+                'effective_expiry' => $statusMeta['effective_expiry'] ?? null,
             ];
         }
 
@@ -1171,7 +1180,7 @@ class ProfileService
         $stmt->execute([':pessoa_id' => $personId]);
         $indexed = [];
 
-        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        foreach ($this->attachPreviousHealthCertificates($stmt->fetchAll(PDO::FETCH_ASSOC)) as $row) {
             $slug = (string) ($row['tipo_atestado'] ?? '');
 
             if ($slug === '' || isset($indexed[$slug])) {
@@ -1387,7 +1396,7 @@ class ProfileService
 
         $indexed = [];
 
-        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        foreach ($this->attachPreviousHealthCertificates($stmt->fetchAll(PDO::FETCH_ASSOC)) as $row) {
             $personId = (int) ($row['pessoa_id'] ?? 0);
             $slug = (string) ($row['tipo_atestado'] ?? '');
 
@@ -1409,6 +1418,10 @@ class ProfileService
             $slug = (string) ($row['tipo_atestado'] ?? '');
             if ($personId > 0 && $slug !== '') {
                 // Enquanto não for substituído por validação interna, o legado é o certificado efetivo.
+                $current = $indexed[$personId][$slug] ?? null;
+                $row['novo_em_analise'] = $current !== null
+                    && ($current['status_validacao'] ?? '') === 'pendente'
+                    && trim((string) ($current['observacao_validacao'] ?? '')) === '';
                 $indexed[$personId][$slug] = $row;
             }
         }
@@ -1421,7 +1434,25 @@ class ProfileService
      */
     private function buildHealthCertificateStatusMeta(?array $record, ?string $label = null): array
     {
-        if ($record === null) {
+        $previous = $record['atestado_anterior'] ?? null;
+        if ($previous !== null && ($record['status_validacao'] ?? '') === 'pendente'
+            && trim((string) ($record['observacao_validacao'] ?? '')) === '') {
+            $meta = $this->buildHealthCertificateStatusMeta($previous, $label);
+            $meta['new_under_review'] = true;
+            $meta['effective_expiry'] = $previous['validade_certificado'] ?? null;
+            return $meta;
+        }
+        if (!empty($record['novo_em_analise'])) {
+            unset($record['novo_em_analise']);
+            $meta = $this->buildHealthCertificateStatusMeta($record, $label);
+            $meta['new_under_review'] = true;
+            $meta['effective_expiry'] = $record['validade_certificado'] ?? null;
+            return $meta;
+        }
+        if ($record === null || (
+            ($record['status_validacao'] ?? '') === 'pendente'
+            && trim((string) ($record['caminho_arquivo'] ?? '')) === ''
+        )) {
             return [
                 'key' => 'nao-enviado',
                 'class' => 'is-nao-enviado',
@@ -1434,12 +1465,30 @@ class ProfileService
         $status = (string) ($record['status_validacao'] ?? '');
         $expiry = trim((string) ($record['validade_certificado'] ?? ''));
 
+        if ($expiry !== '' && in_array($status, ['pendente', 'validado'], true)) {
+            try {
+                if (new \DateTimeImmutable($expiry) < new \DateTimeImmutable('today')) {
+                    return [
+                        'key' => 'vencido',
+                        'class' => 'is-vencido',
+                        'icon' => 'VX',
+                        'label' => 'Vencido',
+                        'type_label' => $label ?? 'Atestado',
+                    ];
+                }
+            } catch (\Throwable $e) {
+            }
+        }
+
         if ($status === 'pendente') {
+            // Novos envios limpam a observação; só há pendência após a equipe
+            // registrar o que precisa ser corrigido na validação.
+            $hasPendingNote = trim((string) ($record['observacao_validacao'] ?? '')) !== '';
             return [
-                'key' => 'pendente',
+                'key' => $hasPendingNote ? 'pendente' : 'em-analise',
                 'class' => 'is-pendente',
-                'icon' => 'AG',
-                'label' => 'Pendente',
+                'icon' => $hasPendingNote ? 'AG' : 'AN',
+                'label' => $hasPendingNote ? 'Pendente' : 'Em análise',
                 'type_label' => $label ?? 'Atestado',
             ];
         }
@@ -1459,16 +1508,6 @@ class ProfileService
                 $expiryDate = new \DateTimeImmutable($expiry);
                 $today = new \DateTimeImmutable('today');
                 $warningDate = $today->modify('+30 days');
-
-                if ($expiryDate < $today) {
-                    return [
-                        'key' => 'vencido',
-                        'class' => 'is-vencido',
-                        'icon' => 'VX',
-                        'label' => 'Vencido',
-                        'type_label' => $label ?? 'Atestado',
-                    ];
-                }
 
                 if ($expiryDate <= $warningDate) {
                     return [
@@ -1500,6 +1539,51 @@ class ProfileService
             'label' => 'Arquivo enviado',
             'type_label' => $label ?? 'Atestado',
         ];
+    }
+
+    /** Recupera a validade anterior já registrada na auditoria, sem alterar o banco. */
+    private function attachPreviousHealthCertificates(array $records): array
+    {
+        $ids = [];
+        foreach ($records as $record) {
+            if (($record['status_validacao'] ?? '') === 'pendente'
+                && trim((string) ($record['observacao_validacao'] ?? '')) === ''
+                && (int) ($record['id'] ?? 0) > 0) {
+                $ids[] = (int) $record['id'];
+            }
+        }
+        if ($ids === []) { return $records; }
+        $stmt = Database::connection()->prepare('SELECT entidade_id, tipo_evento, payload_json
+            FROM logs_auditoria WHERE tipo_entidade = "atestados_saude"
+            AND entidade_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')
+            AND tipo_evento IN ("atestado_saude.documento_atualizado", "atestado_saude.atualizado", "atestado_saude.validacao_admin_atualizada")
+            ORDER BY id DESC');
+        $stmt->execute($ids);
+        $previous = [];
+        $resolved = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $event) {
+            $id = (int) $event['entidade_id'];
+            if (isset($resolved[$id])) { continue; }
+            if ($event['tipo_evento'] === 'atestado_saude.validacao_admin_atualizada') {
+                $resolved[$id] = true;
+                continue;
+            }
+            $payload = json_decode((string) $event['payload_json'], true);
+            $before = $payload['antes'] ?? null;
+            if (is_array($before) && ($before['status_validacao'] ?? '') === 'validado') {
+                $previous[$id] = $before;
+                $resolved[$id] = true;
+            } elseif (is_array($before) && ($before['status_validacao'] ?? '') === 'reprovado') {
+                $resolved[$id] = true;
+            }
+        }
+        foreach ($records as &$record) {
+            if (isset($previous[(int) ($record['id'] ?? 0)])) {
+                $record['atestado_anterior'] = $previous[(int) $record['id']];
+            }
+        }
+        unset($record);
+        return $records;
     }
 
     /**

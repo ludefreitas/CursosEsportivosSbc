@@ -20,6 +20,7 @@
             <span class="dashboard-health-status-badge <?php echo e((string) ($status['class'] ?? 'is-nao-enviado')); ?>">
                 <span class="dashboard-health-status-icon"><?php echo e((string) ($status['icon'] ?? '--')); ?></span>
                 <span><?php echo e((string) ($status['label'] ?? 'Não enviado')); ?></span>
+                <?php if (!empty($status['new_under_review'])) { ?><small>Um novo atestado está em análise.</small><?php } ?>
             </span>
             <button
                 type="button"
@@ -37,6 +38,7 @@
             <span class="dashboard-health-status-badge <?php echo e((string) ($status['class'] ?? 'is-nao-enviado')); ?>">
                 <span class="dashboard-health-status-icon"><?php echo e((string) ($status['icon'] ?? '--')); ?></span>
                 <span><?php echo e((string) ($status['label'] ?? 'Não enviado')); ?></span>
+                <?php if (!empty($status['new_under_review'])) { ?><small>Um novo atestado está em análise.</small><?php } ?>
             </span>
             <button
                 type="button"

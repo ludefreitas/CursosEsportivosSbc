@@ -544,7 +544,7 @@
                     if ($guidance.length > 0) {
                         $guidance.text(
                             'Envie ou atualize aqui os atestados clínico e dermatológico de ' + personName +
-                            '. Ao enviar um novo PDF, o arquivo anterior do mesmo tipo será substituído e voltará para o status pendente.'
+                            '. Ao enviar um novo PDF, o arquivo anterior do mesmo tipo será substituído e ficará em análise pela equipe.'
                         );
                     }
                     return;
@@ -571,7 +571,7 @@
 
                     $guidance.text(
                         'Envie ou atualize aqui o ' + certificateLabel + ' de ' + personName +
-                        '. Ao enviar um novo PDF, o arquivo anterior será substituído e voltará para o status pendente.'
+                        '. Ao enviar um novo PDF, o arquivo anterior será substituído e ficará em análise pela equipe.'
                     );
                 }
 
@@ -927,6 +927,13 @@
 
                     openHealthCertificatesModal(response.html);
                     focusHealthCertificateSection(targetCertificateType);
+                    const personId = String(formData.get('person_id') || '');
+                    getHealthCertificatesContent().find('[data-health-certificate-section]').each(function () {
+                        const type = String($(this).attr('data-health-certificate-section') || '');
+                        const $button = $('#documentacao-atestado-' + personId + '-' + type);
+                        $button.closest('.dashboard-health-status-item').find('.dashboard-health-status-badge')
+                            .replaceWith($(this).find('.dashboard-health-status-badge').first().clone());
+                    });
                     App.core.abrirPopup('sucesso', String(response.message || 'Atestados atualizados com sucesso.'));
                 }).fail(function (xhr) {
                     const erro = App.core.extrairMensagemErroAjax(xhr);

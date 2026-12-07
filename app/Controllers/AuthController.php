@@ -189,6 +189,14 @@ class AuthController extends Controller
     public function showRegister(): void
     {
         if (Auth::check()) {
+            if ($this->isAjaxRequest()) {
+                $this->jsonResponse([
+                    'success' => true,
+                    'already_authenticated' => true,
+                    'redirect' => url('/dashboard'),
+                ]);
+                return;
+            }
             redirect('/dashboard');
         }
 

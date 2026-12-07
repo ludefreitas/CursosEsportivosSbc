@@ -15,7 +15,7 @@ $serviceLocationOptions = $service_location_options ?? [];
             data-person-name="<?php echo e((string) ($person['nome_completo'] ?? '')); ?>"
         >
             <span class="dashboard-certificate-guidance-fallback" aria-hidden="true">
-            Envie ou atualize aqui o atestado do tipo selecionado (clínico ou dermatológico) de <?php echo e((string) ($person['nome_completo'] ?? '')); ?>. Ao enviar um novo PDF do mesmo tipo, o arquivo anterior será substituído e voltará ao status pendente.
+            Envie ou atualize aqui o atestado do tipo selecionado (clínico ou dermatológico) de <?php echo e((string) ($person['nome_completo'] ?? '')); ?>. Ao enviar um novo PDF do mesmo tipo, o arquivo anterior será substituído e ficará em análise pela equipe.
             </span>
         </div>
         <form
@@ -48,12 +48,16 @@ $serviceLocationOptions = $service_location_options ?? [];
                                 <span class="dashboard-health-status-badge <?php echo e((string) ($certificate['status_class'] ?? 'is-nao-enviado')); ?>">
                                     <span class="dashboard-health-status-icon"><?php echo e((string) ($certificate['status_icon'] ?? '--')); ?></span>
                                     <span><?php echo e((string) ($certificate['status_label'] ?? 'Sem arquivo enviado')); ?></span>
+                                    <?php if (!empty($certificate['new_under_review'])) { ?><small>Um novo atestado está em análise.</small><?php } ?>
                                 </span>
                             </div>
                         </div>
                     </div>
 
                     <div class="dashboard-certificate-meta">
+                        <?php if (trim((string) ($record['observacao_validacao'] ?? '')) !== '') { ?>
+                            <p class="alert-inline"><strong>Orientação da equipe:</strong> <?php echo e((string) $record['observacao_validacao']); ?></p>
+                        <?php } ?>
                         <?php if ($importedRecord) { ?>
                             <p class="alert-inline"><strong>Atestado reconhecido do sistema anterior.</strong> Ele continuará válido até <?php echo e(!empty($importedRecord['validade_certificado']) ? date('d/m/Y', strtotime((string) $importedRecord['validade_certificado'])) : 'a data informada na origem'); ?> ou até um novo atestado ser validado neste sistema.</p>
                         <?php } ?>
@@ -79,7 +83,8 @@ $serviceLocationOptions = $service_location_options ?? [];
                         </p>
                         <p><strong>CRM do médico:</strong> <?php echo e((string) (($record['crm_medico'] ?? '') !== '' ? $record['crm_medico'] : '-')); ?></p>
                         <p><strong>Local do atendimento:</strong> <?php echo e((string) ($serviceLocationOptions[$record['local_atendimento'] ?? ''] ?? '-')); ?></p>
-                        <p><strong>Validade:</strong> <?php echo e(!empty($record['validade_certificado']) ? date('d/m/Y', strtotime((string) $record['validade_certificado'])) : '-'); ?></p>
+                        <?php $displayExpiry = $certificate['effective_expiry'] ?? $record['validade_certificado'] ?? null; ?>
+                        <p><strong><?php echo !empty($certificate['new_under_review']) ? 'Validade do atestado anterior:' : 'Validade:'; ?></strong> <?php echo e(!empty($displayExpiry) ? date('d/m/Y', strtotime((string) $displayExpiry)) : '-'); ?></p>
                     </div>
 
                     <div class="grid-three">
