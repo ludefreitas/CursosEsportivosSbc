@@ -47,6 +47,24 @@ checkMove((int)$historyDb->query('SELECT COUNT(*) FROM declaracoes_inscricao WHE
 $historyService->move(requestMove(['modo'=>'substituir','turma_origem_id'=>2,'turma_destino_id'=>1]),20,false);checkMove((int)$historyDb->query('SELECT turma_id FROM inscricoes_turma WHERE id=1')->fetchColumn()===1,'Movimentação anterior não impede nova substituição sem chamada.');
 failsMove(fn()=>$service->move(requestMove(['confirmar_outro_professor'=>0]),10,false),'outro professor');
 failsMove(fn()=>$service->move(requestMove(['temporada_destino_id'=>2]),10,false),'temporada selecionada');
+foreach(['copiar','substituir'] as $mode){
+    $suspendedDb=movementDatabase();
+    $suspendedDb->exec("UPDATE turmas SET ativo=0,status='inscricoes_suspensas' WHERE id=2");
+    $suspendedService=new EnrollmentMovementService($suspendedDb);
+    $suspendedContext=$suspendedService->context(1,10,false);
+    checkMove(in_array(2,array_column($suspendedContext['destinos'],'id')),'Oferecer destino com inscrições suspensas.');
+    checkMove($suspendedService->move(requestMove(['modo'=>$mode]),10,false)['quantidade']===1,'Aceitar '.$mode.' para destino suspenso.');
+    $unchanged=$suspendedDb->query('SELECT ativo,status FROM turmas WHERE id=2')->fetch();
+    checkMove((int)$unchanged['ativo']===0 && $unchanged['status']==='inscricoes_suspensas','Preservar suspensão pública após movimentação.');
+}
+$inactiveDb=movementDatabase();$inactiveDb->exec("UPDATE turmas SET ativo=0,status='planejada' WHERE id=2");
+$inactiveService=new EnrollmentMovementService($inactiveDb);
+checkMove(!in_array(2,array_column($inactiveService->context(1,10,false)['destinos'],'id')),'Não liberar turma inativa sem suspensão de inscrições.');
+failsMove(fn()=>$inactiveService->move(requestMove(),10,false),'está inativa');
+$expiredDb=movementDatabase();$expiredDb->exec("UPDATE turmas SET ativo=0,status='inscricoes_suspensas' WHERE id=2; UPDATE cronogramas_modalidade SET aulas_fim='2000-01-01'");
+$expiredService=new EnrollmentMovementService($expiredDb);
+checkMove(!in_array(2,array_column($expiredService->context(1,10,false)['destinos'],'id')),'Suspensão não deve liberar turma cujo prazo terminou.');
+failsMove(fn()=>$expiredService->move(requestMove(),10,false),'turma encerrada');
 $closedDb=movementDatabase();$closedDb->exec("UPDATE turmas SET status='inscricoes_encerradas' WHERE id=2");$closedService=new EnrollmentMovementService($closedDb);checkMove(!in_array(2,array_column($closedService->context(1,10,false)['destinos'],'id')),'Ocultar turma encerrada.');failsMove(fn()=>$closedService->move(requestMove(),10,false),'turma encerrada');
 $closedDb->exec("UPDATE turmas SET status='planejada' WHERE id=2; UPDATE temporadas SET status='encerrada'");checkMove($closedService->context(1,10,false)['destinos']===[],'Ocultar turmas de temporada encerrada.');failsMove(fn()=>$closedService->move(requestMove(),10,false),'temporada encerrada');
 $request=requestMove(['inscricoes'=>[1,2,3],'status_confirmados'=>['aguardando_matricula','lista_espera']]);
