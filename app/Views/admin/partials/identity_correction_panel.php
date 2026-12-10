@@ -56,6 +56,7 @@ $correctionToken = IdentityCorrectionService::token();
                                 <span>Valor informado: <strong><?php echo e($value); ?></strong></span>
                                 <span>Pedido em: <strong><?php echo e(date('d/m/Y H:i', strtotime($correction['criado_em']))); ?></strong></span>
                                 <span>Andamento: <strong data-identity-correction-status><?php echo e(IdentityCorrectionService::STATUSES[$correction['status']]); ?></strong></span>
+                                <?php if (!empty($correction['motivo_encerramento'])) { ?><span>Motivo: <strong><?php echo e($correction['motivo_encerramento']); ?></strong></span><?php } ?>
                                 <?php $priorCount = (int) $correction['pedidos_anteriores']; ?>
                                 <span>Histórico: <strong><?php echo e(match ($priorCount) {
                                     0 => 'Primeiro pedido para este dado',
@@ -68,11 +69,12 @@ $correctionToken = IdentityCorrectionService::token();
                             <div class="admin-validation-actions">
                                 <a href="<?php echo e(url('/admin/correcao-de-dados/documento') . '?id=' . $id); ?>" target="_blank" rel="noopener noreferrer">Ver documento</a>
                                 <button type="button" class="link-button" data-notification-send="pessoa" data-person-id="<?php echo $personId; ?>">Notificar responsável</button>
-                                <?php if ($correction['status'] !== 'concluido') { ?>
+                                <?php if (!in_array($correction['status'], ['concluido', 'nao_realizada'], true)) { ?>
                                     <button type="button" class="link-button" data-person-edit="1" data-person-id="<?php echo $personId; ?>"
                                         data-correction-id="<?php echo $id; ?>" data-correction-label="<?php echo e($label); ?>"
                                         data-correction-value="<?php echo e($value); ?>"
                                         data-correction-resume="<?php echo $waitingForDocument ? '1' : '0'; ?>"><?php echo $waitingForDocument ? 'Retomar correção' : 'Corrigir dados'; ?></button>
+                                    <button type="button" class="link-button" data-correction-decline>Encerrar sem correção</button>
                                     <button type="button" class="link-button<?php echo $waitingForDocument ? ' hidden' : ''; ?>" data-correction-request-document>Solicitar novo documento</button>
                                 <?php } ?>
                             </div>
@@ -121,5 +123,17 @@ $correctionToken = IdentityCorrectionService::token();
                 <button type="button" class="btn btn-primary hidden" data-correction-confirm="confirm">Confirmar</button>
             </div>
         </div>
+    </div>
+</div>
+
+<div class="popup-overlay hidden" id="admin-identity-correction-decline" aria-hidden="true">
+    <div class="popup-card" role="dialog" aria-modal="true" aria-labelledby="admin-identity-decline-title">
+        <div class="popup-head"><h3 id="admin-identity-decline-title">Encerrar sem correção</h3></div>
+        <form class="popup-body stack-form" data-manual-submit="1">
+            <p>Os dados do cadastro não serão alterados. O solicitante receberá uma notificação sobre o encerramento.</p>
+            <p>Se a conta estiver inativa ou não possuir mais vínculo com a pessoa do pedido, essa situação será informada automaticamente. A conta inativa poderá consultar o aviso quando recuperar o acesso.</p>
+            <label><span>Motivo ou observação para o solicitante</span><textarea name="motivo" rows="4" maxlength="1500" placeholder="Obrigatório para outros motivos. Evite informar dados pessoais de alguém que não esteja mais vinculado ao solicitante."></textarea></label>
+            <div class="popup-actions"><button type="button" class="btn btn-secondary" data-correction-decline-cancel>Voltar</button><button type="submit" class="btn btn-primary">Encerrar e notificar</button></div>
+        </form>
     </div>
 </div>

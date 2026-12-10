@@ -778,6 +778,7 @@
             }
 
             function setCpfStep(step, title, subtitle) {
+                $('#home-course-cpf-modal').attr('data-confirm-modal-exit', cpfFlow.stage === 'introduction' ? '0' : '1');
                 $('#home-course-cpf-step').text(step);
                 $('#home-course-cpf-title').text(title);
                 $('#home-course-cpf-subtitle').text(subtitle || '');

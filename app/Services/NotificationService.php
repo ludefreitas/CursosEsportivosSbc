@@ -193,6 +193,21 @@ class NotificationService
         ]);
     }
 
+    public function sendIdentityCorrectionDeclined(int $actorId, array $request, string $reason): void
+    {
+        $pdo = Database::connection();
+        // Vincula o aviso à pessoa titular da conta, sem expor nome, CPF ou dados de antigo dependente.
+        $target = ['pessoa_id' => (int) $request['solicitante_pessoa_id'],
+            'orientacao_texto' => 'Consulte a administração para regularizar a conta ou o vínculo, se necessário.',
+            'contexto' => ['solicitacao_correcao_id' => (int) $request['id']]];
+        $id = $this->insertNotification($pdo, $actorId, 'pessoa', 'Solicitação de correção não realizada',
+            'Sua solicitação de correção de cadastro nº ' . (int) $request['id'] . ' foi encerrada sem alteração dos dados. ' . $reason, $target);
+        $this->insertRecipient($pdo, $id, $target, ['conta_id' => (int) $request['solicitante_conta_id']]);
+        AuditLogService::record('notificacao.enviada', 'notificacoes', $id, [
+            'solicitacao_correcao_id' => (int) $request['id'], 'destinatario_conta_id' => (int) $request['solicitante_conta_id'],
+        ]);
+    }
+
     public function headerSummary(int $accountId): array
     {
         $pdo = Database::connection();

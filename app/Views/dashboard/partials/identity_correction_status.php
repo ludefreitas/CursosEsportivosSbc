@@ -13,6 +13,7 @@
                     · Correção de <?php echo e(\App\Services\IdentityCorrectionService::FIELDS[$correction['campo']]); ?>
                     · Solicitada em <?php echo e(date('d/m/Y', strtotime($correction['criado_em']))); ?>
                     · <strong><?php echo e(\App\Services\IdentityCorrectionService::STATUSES[$correction['status']]); ?></strong>
+                    <?php if (!empty($correction['motivo_encerramento'])) { ?><span> · <?php echo e($correction['motivo_encerramento']); ?></span><?php } ?>
                     <?php if ($correction['status'] === 'aguardando_documento') { ?>
                         <?php $correctionUrl = (empty($dashboardCorrectionHistory) ? url('/dashboard') : '')
                             . '#' . \App\Services\IdentityCorrectionService::correctionAnchor((int) $correction['pessoa_id'], $correction['campo']); ?>

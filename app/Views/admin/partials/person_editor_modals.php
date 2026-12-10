@@ -205,6 +205,7 @@
 
                     <div class="popup-builder-actions">
                         <button type="button" class="btn btn-secondary" id="admin-person-editor-cancel">Fechar</button>
+                        <button type="button" class="btn btn-secondary hidden" data-person-correction-decline>Encerrar sem correção</button>
                         <button type="submit" class="btn btn-primary">Salvar alterações</button>
                     </div>
                 </form>

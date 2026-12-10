@@ -2512,8 +2512,12 @@
 
 .admin-booking-occurrence-table th { font-size: .85rem; overflow-wrap: normal; word-break: normal; }
 
-#admin-agenda-day-modal .admin-agenda-day-card { width: min(1280px, calc(100vw - 24px)); display: flex; flex-direction: column; max-height: calc(100dvh - 24px); overflow: hidden; }
-#admin-agenda-day-modal .admin-agenda-day-options { overflow-y: auto; min-height: 0; display: grid; gap: 14px; }
+/* Uma única área de rolagem: o modal deve caber na tela, incluindo margens e rodapé. */
+#admin-agenda-day-modal { padding: 12px; align-items: center; overflow: hidden; overscroll-behavior: contain; }
+#admin-agenda-day-modal .admin-agenda-day-card { width: min(1280px, calc(100vw - 24px)); display: flex; flex-direction: column; max-height: calc(100dvh - 24px); margin: 0; min-height: 0; overflow: hidden; }
+#admin-agenda-day-modal .admin-agenda-day-options { flex: 1 1 auto; overflow-y: auto; overflow-x: hidden; min-height: 0; display: grid; align-content: start; gap: 14px; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; }
+#admin-agenda-day-modal .admin-agenda-day-roster,
+#admin-agenda-day-modal .admin-agenda-day-roster .table-wrap { height: auto; max-height: none; overflow: visible; }
 .admin-agenda-day-group { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .admin-agenda-day-group > summary { cursor: pointer; padding: 14px 16px; background: #edf5fa; }
 .admin-agenda-day-group > summary strong { margin-right: 12px; }
@@ -2545,3 +2549,7 @@ body:has(#admin-agenda-day-modal) :is(#admin-booking-justification-modal, #modal
 
 .admin-weekly-header-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; }
 .admin-weekly-header-actions > .btn, .admin-weekly-header-actions > [data-schedule-closures-panel] { flex: 0 0 auto; }
+
+/* A decisão sobre uma correção fica acima do editor, abaixo dos alertas. */
+#admin-identity-correction-decline { z-index: 2100; }
+#admin-identity-correction-decline .popup-card { max-height: calc(100dvh - 80px); overflow-y: auto; }

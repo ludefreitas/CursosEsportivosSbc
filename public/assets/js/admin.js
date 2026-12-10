@@ -1923,6 +1923,7 @@
                     $accountHint.text('Esta pessoa ainda não possui conta de usuário vinculada.');
                 }
 
+                $('[data-person-correction-decline]').toggleClass('hidden', !currentCorrection);
                 $('#admin-person-editor-subtitle').text('Editando ' + String(person.nome_completo || '') + ' sem sair desta página.');
                 $panel.removeClass('hidden').attr('aria-hidden', 'false');
                 $('#admin-person-sexo').trigger('change');
@@ -2029,6 +2030,47 @@
                 }).always(function () {
                     $controls.prop('disabled', false);
                     $button.add($correctionButton).prop('disabled', false);
+                });
+            });
+
+            $(document).on('click', '[data-correction-decline], [data-person-correction-decline]', function () {
+                const $row = $(this).is('[data-person-correction-decline]') ? currentCorrection?.$row : $(this).closest('tr');
+                if (!$row || !$row.length || ['concluido', 'nao_realizada'].includes($row.attr('data-correction-status'))) return;
+                const $dialog = $('#admin-identity-correction-decline');
+                $dialog.find('form')[0].reset();
+                $dialog.find('form').data('correctionRow', $row);
+                $dialog.removeClass('hidden').attr('aria-hidden', 'false');
+                $dialog.find('[name="motivo"]').trigger('focus');
+            });
+            $(document).on('click', '[data-correction-decline-cancel]', function () {
+                $('#admin-identity-correction-decline').addClass('hidden').attr('aria-hidden', 'true');
+            });
+            $(document).on('submit', '#admin-identity-correction-decline form', function (event) {
+                event.preventDefault();
+                const $form = $(this), $row = $form.data('correctionRow');
+                if (!$row || $form.data('sending')) return;
+                $form.data('sending', true);
+                const $controls = $form.find('button, textarea').add($row.find('button')).add($('#admin-person-form button'));
+                $controls.prop('disabled', true);
+                changeCorrectionReview($row, 'nao_realizada', false, String($form.find('[name="motivo"]').val() || '')).done(function (response) {
+                    if (!response || response.success !== true) return;
+                    $row.attr('data-correction-status', 'nao_realizada');
+                    $row.find('[data-identity-correction-status]').text('Não realizada');
+                    $row.find('[data-correction-id], [data-correction-request-document], [data-correction-decline]').remove();
+                    if (currentCorrection && String(currentCorrection.id) === String($row.attr('data-identity-correction-row'))) {
+                        currentCorrection = null;
+                        getPanel().addClass('hidden').attr('aria-hidden', 'true');
+                        getForm()[0].reset();
+                        $('[data-person-correction-decline]').addClass('hidden');
+                    }
+                    $form.closest('.popup-overlay').addClass('hidden').attr('aria-hidden', 'true');
+                    $form.removeData('correctionRow');
+                    applyIdentityCorrectionFilters();
+                    loadValidationNotificationCounts(true);
+                    App.core.abrirPopup('sucesso', 'Solicitação encerrada sem alterar os dados. A notificação foi registrada para o solicitante. Se a conta estiver inativa, o aviso ficará disponível quando o acesso for restabelecido.');
+                }).always(function () {
+                    $controls.prop('disabled', false);
+                    $form.removeData('sending');
                 });
             });
 
@@ -2235,7 +2277,7 @@
                         correction.$row.find('[data-identity-correction-status]').text('Concluído');
                         correction.$row.attr('data-correction-status', 'concluido');
                         applyIdentityCorrectionFilters();
-                        correction.$row.find('[data-correction-id], [data-correction-request-document]').remove();
+                        correction.$row.find('[data-correction-id], [data-correction-request-document], [data-correction-decline]').remove();
                         currentCorrection = null;
                     }
                     currentPerson = person;
@@ -2953,9 +2995,9 @@
                 sexo: 'Restringe o horário por sexo. Selecione Livre para permitir o agendamento de qualquer pessoa que atenda aos demais critérios.',
                 hora_inicio: 'Informa o horário em que a atividade começa.',
                 hora_fim: 'Informa o horário em que a atividade termina. Também é usado para definir a duração e verificar conflitos.',
-                criterio_faixa_etaria: 'Define se a faixa etária será conferida pela idade exata na data da atividade ou somente pelo ano de nascimento.',
-                idade_minima: 'Define a menor idade permitida para agendar este horário, conforme o critério etário escolhido.',
-                idade_maxima: 'Define a maior idade permitida para agendar este horário, conforme o critério etário escolhido.',
+                criterio_faixa_etaria: 'Escolha idade exata ou ano de nascimento. A referência é a data de cada ocorrência do horário semanal, não a data da inscrição nem a data de criação do horário. Por ano de nascimento, o sistema ignora dia e mês: ano inicial = ano da ocorrência menos idade máxima; ano final = ano da ocorrência menos idade mínima. Exemplo: ocorrência em 2027, de 7 a 8 anos, aceita nascidos entre 2019 e 2020. Ocorrências em 2028 passam a aceitar 2020 a 2021. Na idade exata, considera os anos completos na data da ocorrência.',
+                idade_minima: 'Define a menor idade permitida na data de cada ocorrência do horário semanal. No critério por ano, ano final de nascimento = ano da ocorrência menos idade mínima. Consulte a ajuda do critério da faixa etária para o exemplo completo.',
+                idade_maxima: 'Define a maior idade permitida na data de cada ocorrência do horário semanal. No critério por ano, ano inicial de nascimento = ano da ocorrência menos idade máxima. Consulte a ajuda do critério da faixa etária para o exemplo completo.',
                 regra_atestado_clinico: 'A regra global é o comportamento padrão do sistema quando este horário não possui uma regra própria. Para o atestado clínico, a regra global exige um atestado válido em todos os horários. Selecione Exigir ou Dispensar para substituir esse padrão somente neste horário.',
                 regra_atestado_dermatologico: 'A regra global é o comportamento padrão do sistema quando este horário não possui uma regra própria. Para o atestado dermatológico, a regra global exige um atestado válido nas modalidades aquáticas e o dispensa nas modalidades terrestres. Selecione Exigir ou Dispensar para substituir esse padrão somente neste horário.',
                 vagas_geral: 'Define a quantidade de vagas destinadas ao público geral em cada ocorrência deste horário.',
@@ -3481,8 +3523,9 @@
                 data_fim: 'Data e hora em que a atividade termina. Deve ser posterior ao início.',
                 data_publicacao_inicio: 'Data e hora em que o horário especial começa a aparecer e aceitar inscrições, inclusive nos canais de divulgação selecionados.',
                 data_publicacao_fim: 'Data e hora em que as inscrições e a divulgação são encerradas. Deve ser posterior à abertura e anterior ou igual ao início da atividade.',
-                idade_minima: 'Menor idade permitida para participar. Não pode ser maior que a idade máxima.',
-                idade_maxima: 'Maior idade permitida para participar. Não pode ser menor que a idade mínima.',
+                criterio_faixa_etaria: 'A referência é a data de início da atividade especial, não o período de inscrição nem a data de criação. Na idade exata, considera os anos completos nessa data. No critério por ano de nascimento, ignora dia e mês: ano inicial = ano de início da atividade menos idade máxima; ano final = ano de início da atividade menos idade mínima. Exemplo: atividade com início em 2027, de 7 a 8 anos, aceita nascidos entre 2019 e 2020. Se o início mudar para outro ano, os anos aceitos serão recalculados.',
+                idade_minima: 'Menor idade permitida para participar. Não pode ser maior que a idade máxima. A referência é a data de início da atividade especial, não o período de inscrição nem a data de criação. Na idade exata, considera os anos completos nessa data. No critério por ano de nascimento, ignora dia e mês: ano inicial = ano de início da atividade menos idade máxima; ano final = ano de início da atividade menos idade mínima. Exemplo: atividade com início em 2027, de 7 a 8 anos, aceita nascidos entre 2019 e 2020. Se o início mudar para outro ano, os anos aceitos serão recalculados.',
+                idade_maxima: 'Maior idade permitida para participar. Não pode ser menor que a idade mínima. A referência é a data de início da atividade especial, não o período de inscrição nem a data de criação. Na idade exata, considera os anos completos nessa data. No critério por ano de nascimento, ignora dia e mês: ano inicial = ano de início da atividade menos idade máxima; ano final = ano de início da atividade menos idade mínima. Exemplo: atividade com início em 2027, de 7 a 8 anos, aceita nascidos entre 2019 e 2020. Se o início mudar para outro ano, os anos aceitos serão recalculados.',
                 vagas_geral: 'Quantidade de vagas para o público geral. A soma de todas as categorias deve ter pelo menos uma vaga.',
                 vagas_pcd: 'Quantidade de vagas para pessoas com deficiência (PCD). Informe zero quando não houver vagas nesta categoria.',
                 vagas_pvs: 'Quantidade de vagas para pessoas em situação de vulnerabilidade social (PVS). Informe zero quando não houver vagas nesta categoria.',
@@ -7325,9 +7368,9 @@
                     nome: 'Informe um nome que identifique claramente a turma para administradores, professores e público.',
                     hora_inicio: 'Informe a hora em que a aula começa nos dias da semana selecionados.',
                     hora_fim: 'Informe a hora em que a aula termina. Ela deve ser posterior à hora inicial.',
-                    criterio_faixa_etaria: 'Escolha se a faixa etária será conferida pela idade exata na data de referência ou apenas pelo ano de nascimento.',
-                    idade_minima: 'Informe a menor idade aceita na turma, conforme o critério etário selecionado.',
-                    idade_maxima: 'Informe a maior idade aceita na turma, conforme o critério etário selecionado.',
+                    criterio_faixa_etaria: 'Escolha idade exata ou ano de nascimento. A referência é o início das aulas do cronograma vinculado à turma, independentemente do período de inscrição ou da data de criação da turma. Por ano de nascimento, o sistema ignora dia e mês: ano inicial = ano de início das aulas menos idade máxima; ano final = ano de início das aulas menos idade mínima. Exemplo: aulas com início em 2027, de 7 a 8 anos, aceitam nascidos entre 2019 e 2020. A virada do ano não altera essa faixa; mudar o início das aulas para outro ano altera os anos aceitos. Na idade exata, considera os anos completos na data de referência. Confira o início das aulas: sem uma referência válida, o cálculo pode usar a data atual.',
+                    idade_minima: 'Informe a menor idade aceita, usando o início das aulas do cronograma como referência. No critério por ano, ano final de nascimento = ano de início das aulas menos idade mínima. O período de inscrição não altera o cálculo.',
+                    idade_maxima: 'Informe a maior idade aceita, usando o início das aulas do cronograma como referência. No critério por ano, ano inicial de nascimento = ano de início das aulas menos idade máxima. O período de inscrição não altera o cálculo.',
                     regra_atestado_clinico: 'Seguir regra global exige atestado clínico válido em todas as modalidades. Exigir nesta turma torna o atestado clínico válido obrigatório para a inscrição nesta turma. Dispensar nesta turma permite a inscrição sem esse atestado.',
                     regra_atestado_dermatologico: 'Seguir regra global exige atestado dermatológico válido apenas nas modalidades aquáticas. Exigir nesta turma torna o atestado dermatológico válido obrigatório para a inscrição, inclusive em modalidades terrestres. Dispensar nesta turma permite a inscrição sem esse atestado, inclusive em modalidades aquáticas.',
                     exigir_token_inscricao: 'Quando ativado, a inscrição nesta turma só é permitida para pessoas que tenham um token válido vinculado ao próprio CPF.',

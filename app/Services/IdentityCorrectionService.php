@@ -15,6 +15,7 @@ class IdentityCorrectionService
         'em_analise' => 'Em análise',
         'aguardando_documento' => 'Aguardando novo documento',
         'concluido' => 'Concluído',
+        'nao_realizada' => 'Não realizada',
     ];
     public const DOCUMENT_REASONS = [
         'ilegivel' => ['Imagem ilegível', 'A imagem está ilegível. Envie uma foto nítida, com boa iluminação e sem reflexos.'],
@@ -87,7 +88,7 @@ class IdentityCorrectionService
                 throw new RuntimeException($row ? 'O valor informado já consta no cadastro.' : 'Pessoa indisponível para esta conta.');
             }
             $pending = $pdo->prepare("SELECT id, status, solicitante_conta_id FROM solicitacoes_correcao_dados
-                WHERE pessoa_id = ? AND campo = ? AND status <> 'concluido' LIMIT 1 FOR UPDATE");
+                WHERE pessoa_id = ? AND campo = ? AND status IN ('recebido', 'em_analise', 'aguardando_documento') LIMIT 1 FOR UPDATE");
             $pending->execute([$personId, $field]);
             $request = $pending->fetch(PDO::FETCH_ASSOC);
             if ($request) {
@@ -125,14 +126,14 @@ class IdentityCorrectionService
     public function list(?int $accountId = null): array
     {
         $pdo = Database::connection();
-        $sql = 'SELECT s.id, s.pessoa_id, s.campo, s.status, s.criado_em, s.revisao, p.nome_completo';
+        $sql = 'SELECT s.id, s.pessoa_id, s.campo, s.status, s.criado_em, s.revisao, s.motivo_encerramento, p.nome_completo';
         if ($accountId === null) {
             $sql .= ', s.valor_solicitado, titular.nome_completo AS solicitante,
                 (SELECT COUNT(*) FROM solicitacoes_correcao_dados anterior
                     WHERE anterior.pessoa_id = s.pessoa_id AND anterior.campo = s.campo AND anterior.id < s.id) AS pedidos_anteriores
                 FROM solicitacoes_correcao_dados s JOIN pessoas p ON p.id = s.pessoa_id
                 JOIN contas c ON c.id = s.solicitante_conta_id JOIN pessoas titular ON titular.cpf = c.cpf
-                ORDER BY s.status = "concluido", s.criado_em DESC, s.id DESC';
+                ORDER BY s.status IN ("concluido", "nao_realizada"), s.criado_em DESC, s.id DESC';
             return $pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC);
         }
         try {
@@ -217,6 +218,52 @@ class IdentityCorrectionService
             (new NotificationService())->sendIdentityCorrectionDocumentRequest($actorId, $request, self::DOCUMENT_REASONS[$reason][1]);
             AuditLogService::record('cadastro.novo_documento_solicitado', 'solicitacoes_correcao_dados', $id, [
                 'revisao' => $revision, 'motivo' => $reason,
+            ]);
+            $pdo->commit();
+        } catch (\Throwable $e) {
+            $pdo->rollBack();
+            throw $e;
+        }
+    }
+
+    /** Encerra somente a solicitação; não altera o cadastro nem exige vínculo atual para avisar a conta de origem. */
+    public function decline(int $id, int $revision, int $actorId, string $reason = ''): void
+    {
+        $reason = trim($reason);
+        if (mb_strlen($reason, 'UTF-8') > 1500) throw new RuntimeException('O motivo deve ter até 1.500 caracteres.');
+        $pdo = Database::connection();
+        $pdo->beginTransaction();
+        try {
+            $stmt = $pdo->prepare("SELECT s.id, s.pessoa_id, s.solicitante_conta_id, s.campo, c.ativo, titular.id AS solicitante_pessoa_id,
+                titular.id = s.pessoa_id OR EXISTS (SELECT 1 FROM vinculos_responsaveis v
+                    WHERE v.dependente_pessoa_id = s.pessoa_id AND v.responsavel_pessoa_id = titular.id AND v.data_fim IS NULL) AS vinculo_atual
+                FROM solicitacoes_correcao_dados s
+                JOIN contas c ON c.id = s.solicitante_conta_id
+                JOIN pessoas titular ON titular.cpf = c.cpf
+                WHERE s.id = ? AND s.revisao = ? AND s.status IN ('recebido', 'em_analise', 'aguardando_documento') FOR UPDATE");
+            $stmt->execute([$id, $revision]);
+            $request = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!$request) throw new RuntimeException('O pedido mudou de etapa ou de documento. Atualize a lista antes de continuar.');
+            $accountUnavailable = (int) $request['ativo'] !== 1;
+            $linkUnavailable = (int) $request['vinculo_atual'] !== 1;
+            if ($accountUnavailable || $linkUnavailable) {
+                $automatic = 'A correção não foi realizada porque ' . ($accountUnavailable && $linkUnavailable
+                    ? 'a conta solicitante está inativa e não possui mais vínculo com a pessoa do pedido.'
+                    : ($accountUnavailable ? 'a conta solicitante está inativa.' : 'a conta solicitante não possui mais vínculo com a pessoa do pedido.'));
+                $reason = $automatic . ' Regularize a situação da conta ou do vínculo e envie uma nova solicitação.'
+                    . ($reason !== '' ? ' Observação da equipe: ' . $reason : '');
+            } elseif ($reason === '') {
+                throw new RuntimeException('Informe o motivo para encerrar a solicitação sem corrigir os dados.');
+            }
+            $update = $pdo->prepare("UPDATE solicitacoes_correcao_dados SET status = 'nao_realizada',
+                motivo_encerramento = ?, concluido_em = NOW()
+                WHERE id = ? AND revisao = ? AND status IN ('recebido', 'em_analise', 'aguardando_documento')");
+            $update->execute([$reason, $id, $revision]);
+            if ($update->rowCount() !== 1) throw new RuntimeException('O pedido mudou de etapa. Atualize a lista antes de continuar.');
+            (new NotificationService())->sendIdentityCorrectionDeclined($actorId, $request, $reason);
+            AuditLogService::record('cadastro.correcao_nao_realizada', 'solicitacoes_correcao_dados', $id, [
+                'pessoa_id' => (int) $request['pessoa_id'], 'campo' => $request['campo'], 'revisao' => $revision,
+                'motivo' => $reason, 'solicitante_conta_id' => (int) $request['solicitante_conta_id'], 'notificado' => true,
             ]);
             $pdo->commit();
         } catch (\Throwable $e) {

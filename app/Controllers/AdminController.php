@@ -875,7 +875,10 @@ class AdminController extends Controller
             $id = (int) ($_POST['id'] ?? 0);
             $revision = (int) ($_POST['revisao'] ?? 0);
             $status = (string) ($_POST['status'] ?? '');
-            if ($status === 'aguardando_documento') {
+            if ($status === 'nao_realizada') {
+                $reason = $_POST['motivo'] ?? '';
+                $service->decline($id, $revision, (int) $actor['conta_id'], is_string($reason) ? $reason : '');
+            } elseif ($status === 'aguardando_documento') {
                 $reason = $_POST['motivo'] ?? '';
                 $service->requestNewDocument($id, $revision, (int) $actor['conta_id'], is_string($reason) ? $reason : '');
             } else {
