@@ -1,7 +1,9 @@
 <?php
 $bookingMonthNames = [1 => 'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+$bookingAdminPerson = $bookingAdminPerson ?? null;
 $bookingSeason = (int) ($_GET['temporada_inscricoes'] ?? 0);
-$bookingFilterUrl = static function (int $year, int $month = 0) use ($bookingSeason): string {
+$bookingFilterUrl = static function (int $year, int $month = 0) use ($bookingSeason, $bookingAdminPerson): string {
+    if ($bookingAdminPerson !== null) return url('/admin/pessoas/agendamentos') . '?' . http_build_query(['id' => (int) $bookingAdminPerson['id'], 'ano_agendamentos' => $year, 'mes_agendamentos' => $month]);
     $filters = array_filter([
         'ano_agendamentos' => $year,
         'mes_agendamentos' => $month,
@@ -10,8 +12,8 @@ $bookingFilterUrl = static function (int $year, int $month = 0) use ($bookingSea
     return url('/dashboard') . '?' . http_build_query($filters) . '#meus-agendamentos';
 };
 ?>
-<section class="content-card" id="meus-agendamentos">
-    <h2>Meus agendamentos e dos meus dependentes</h2>
+<section class="content-card" id="<?php echo $bookingAdminPerson !== null ? 'admin-person-booking-history' : 'meus-agendamentos'; ?>">
+    <?php if ($bookingAdminPerson === null) { ?><h2>Meus agendamentos e dos meus dependentes</h2><?php } ?>
     <nav class="chips-wrap dashboard-history-filters" data-booking-filter="year" aria-label="Anos dos agendamentos">
         <?php foreach ($bookingHistory['years'] as $year) { ?>
         <a href="<?php echo e($bookingFilterUrl($year)); ?>" class="chip" <?php if ($year === $bookingHistory['year']) { ?>aria-current="page"<?php } ?>><?php echo e((string) $year); ?></a>
@@ -34,9 +36,9 @@ $bookingFilterUrl = static function (int $year, int $month = 0) use ($bookingSea
             <p class="muted">Nenhum agendamento neste ano.</p>
         <?php } ?>
     <?php } else { ?>
-    <p class="muted">Você pode excluir um agendamento até duas horas antes do início. A exclusão cancela a reserva da vaga.</p>
+    <?php if ($bookingAdminPerson === null) { ?><p class="muted">Você pode excluir um agendamento até duas horas antes do início. A exclusão cancela a reserva da vaga.</p><?php } ?>
     <div class="table-wrap"><table class="data-table">
-        <thead><tr><th>Data</th><th>Dia</th><th>Horário</th><th>Nome</th><th>Local</th><th>Compareceu?</th><th>Excluir</th></tr></thead>
+        <thead><tr><th>Data</th><th>Dia</th><th>Horário</th><th>Nome</th><th>Local</th><th>Compareceu?</th><?php if ($bookingAdminPerson === null) { ?><th>Excluir</th><?php } ?></tr></thead>
         <tbody>
         <?php $weekdays = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado']; ?>
         <?php foreach ($bookingHistory['bookings'] as $booking) { $date = new DateTimeImmutable($booking['data_agendada']); $status = (string) $booking['status']; ?>
@@ -53,12 +55,12 @@ $bookingFilterUrl = static function (int $year, int $month = 0) use ($bookingSea
                 <?php } elseif ($status === 'falta') { ?><span class="dashboard-booking-mark is-absent" title="Faltou" aria-label="Faltou">×</span>
                 <?php } else { echo $status === 'cancelado' ? 'Cancelado' : 'Aguardando chamada'; } ?>
             </td>
-            <td data-label="Excluir"><?php if ($booking['pode_cancelar']) { ?>
+            <?php if ($bookingAdminPerson === null) { ?><td data-label="Excluir"><?php if ($booking['pode_cancelar']) { ?>
                 <form method="POST" action="<?php echo e(url('/agenda/cancelar')); ?>" data-dashboard-cancel-booking="1" data-manual-submit="1">
                     <input type="hidden" name="agendamento_id" value="<?php echo e((string) $booking['id']); ?>">
                     <button type="submit" class="btn btn-danger">Excluir</button>
                 </form>
-            <?php } else { ?><span class="muted">—</span><?php } ?></td>
+            <?php } else { ?><span class="muted">—</span><?php } ?></td><?php } ?>
         </tr>
         <?php } ?>
         </tbody>

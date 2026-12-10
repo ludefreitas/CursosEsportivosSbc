@@ -15,9 +15,29 @@ class DashboardBookingService
             WHERE (p.cpf=c.cpf OR EXISTS (SELECT 1 FROM vinculos_responsaveis vr
                 INNER JOIN pessoas pr ON pr.id=vr.responsavel_pessoa_id
                 WHERE vr.dependente_pessoa_id=p.id AND pr.cpf=c.cpf AND vr.data_fim IS NULL))';
+        return $this->listHistory($scope, [':account_id' => $accountId], $requestedYear, $requestedMonth);
+    }
+
+    /** Consulta administrativa; o controlador deve autorizar o acesso antes desta chamada. */
+    public function listForPerson(int $personId, int $requestedYear = 0, int $requestedMonth = 0): array
+    {
+        if ($personId <= 0) throw new \RuntimeException('Selecione uma pessoa válida.');
+        $stmt = Database::connection()->prepare('SELECT id, nome_completo FROM pessoas WHERE id = ?');
+        $stmt->execute([$personId]);
+        $person = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$person) throw new \RuntimeException('Pessoa não encontrada.');
+        $history = $this->listHistory(' FROM agendamentos a INNER JOIN pessoas p ON p.id=a.pessoa_id WHERE p.id=:person_id', [':person_id' => $personId], $requestedYear, $requestedMonth);
+        $history['person'] = $person;
+        foreach ($history['bookings'] as &$booking) $booking['pode_cancelar'] = false;
+        unset($booking);
+        return $history;
+    }
+
+    private function listHistory(string $scope, array $parameters, int $requestedYear, int $requestedMonth): array
+    {
         $pdo = Database::connection();
         $stmt = $pdo->prepare('SELECT DISTINCT YEAR(a.data_agendada) AS ano' . $scope);
-        $stmt->execute([':account_id'=>$accountId]);
+        $stmt->execute($parameters);
         $years = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
         $currentYear = (int) date('Y');
         $year = $requestedYear >= 1900 && $requestedYear <= 9998 ? $requestedYear : $currentYear;
@@ -28,7 +48,7 @@ class DashboardBookingService
                 FROM horarios_semanais hs INNER JOIN locais_treino lt ON lt.id=hs.local_treino_id WHERE hs.id=a.horario_semanal_id)) AS local_nome,
             COALESCE(a.horario_fim_snapshot, (SELECT hs.hora_fim FROM horarios_semanais hs WHERE hs.id=a.horario_semanal_id)) AS hora_fim'
             . $scope . ' AND a.data_agendada >= :start AND a.data_agendada < :end ORDER BY a.data_agendada DESC, a.id DESC');
-        $stmt->execute([':account_id'=>$accountId, ':start'=>sprintf('%04d-01-01 00:00:00',$year), ':end'=>sprintf('%04d-01-01 00:00:00',$year+1)]);
+        $stmt->execute($parameters + [':start'=>sprintf('%04d-01-01 00:00:00',$year), ':end'=>sprintf('%04d-01-01 00:00:00',$year+1)]);
         $bookings = $stmt->fetchAll(PDO::FETCH_ASSOC);
         $month = $requestedMonth >= 1 && $requestedMonth <= 12 ? $requestedMonth : 0;
         $monthsWithBookings = [];

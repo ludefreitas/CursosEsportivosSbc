@@ -137,6 +137,7 @@ return [
     ['GET', '/professor/pessoas/pendencias', [ProfessorController::class, 'profilePending']],
     ['GET', '/admin/pessoas/detalhe', [AdminController::class, 'personDetails']],
     ['GET', '/admin/pessoas/inscricoes', [AdminController::class, 'personEnrollments']],
+    ['GET', '/admin/pessoas/agendamentos', [AdminController::class, 'personBookings']],
     ['GET', '/admin/pessoas/lista', [AdminController::class, 'peoplePanel']],
     ['GET', '/admin/migracao-cadastros/lista', [AdminController::class, 'externalMigrationPanel']],
     ['GET', '/admin/migracao-cadastros/detalhe', [AdminController::class, 'externalMigrationDetails']],

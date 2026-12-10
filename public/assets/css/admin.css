@@ -2553,3 +2553,19 @@ body:has(#admin-agenda-day-modal) :is(#admin-booking-justification-modal, #modal
 /* A decisão sobre uma correção fica acima do editor, abaixo dos alertas. */
 #admin-identity-correction-decline { z-index: 2100; }
 #admin-identity-correction-decline .popup-card { max-height: calc(100dvh - 80px); overflow-y: auto; }
+
+/* Histórico individual da pessoa: filtros AJAX e uma única área de rolagem. */
+#admin-person-bookings-modal { padding: 12px; align-items: center; overflow: hidden; }
+#admin-person-bookings-modal .admin-person-bookings-card { width: min(1180px, calc(100vw - 24px)); margin: 0; max-height: calc(100dvh - 24px); display: flex; flex-direction: column; }
+#admin-person-bookings-modal .popup-head, #admin-person-bookings-modal .popup-actions { flex: 0 0 auto; }
+#admin-person-bookings-content { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+#admin-person-booking-history { background: #dfebf8; padding: 16px; border-radius: 16px; }
+#admin-person-booking-history .dashboard-history-filters { margin-bottom: 10px; }
+#admin-person-bookings-content[aria-busy="true"] { opacity: .65; }
+@media (max-width: 640px) {
+    #admin-person-booking-history .data-table, #admin-person-booking-history tbody { display: block; min-width: 0; width: 100%; }
+    #admin-person-booking-history thead { display: none; }
+    #admin-person-booking-history tr { display: block; border-bottom: 1px solid var(--line); padding: 8px 0; }
+    #admin-person-booking-history td { display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 8px; padding: 6px 0; border: 0; overflow-wrap: anywhere; }
+    #admin-person-booking-history td::before { content: attr(data-label); font-weight: 700; }
+}
