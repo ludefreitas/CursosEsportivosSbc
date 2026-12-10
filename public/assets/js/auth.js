@@ -486,6 +486,9 @@
                         } catch (error) {
                         }
                         $('main.page-content > .flash').remove();
+                        if (App.agenda && typeof App.agenda.sincronizarAutenticacaoAgenda === 'function') {
+                            App.agenda.sincronizarAutenticacaoAgenda(authenticationNeedsProfileCompletion);
+                        }
                         $personOptions.data('agendaAuthenticated', '1');
                         $calendar.attr('data-agenda-authenticated', '1');
                         $calendar.attr('data-agenda-needs-profile-completion', authenticationNeedsProfileCompletion ? '1' : '0');

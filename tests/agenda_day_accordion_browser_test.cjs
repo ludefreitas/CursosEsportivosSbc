@@ -22,19 +22,22 @@ const start=source.indexOf('            function agendaEventsForDay('),end=sourc
 await page.addScriptTag({content:'window.App={core:{extrairMensagemErroAjax:()=>({mensagem:"Erro"})},state:{adminAgendaCalendar:{getEvents:()=>[1,2].map(id=>({id,startStr:"2026-12-04T"+String(id+8).padStart(2,"0")+":00:00",title:"Natação",extendedProps:{espaco:"Piscina"}}))}}};const adminUrl=p=>p;function openAdminAgendaEvent(){};'+source.slice(start,end)+';window.openDay=openAgendaDayModal;'});
 await page.evaluate(()=>openDay('2026-12-04'));
 await page.getByText('4 agendamento(s)',{exact:true}).waitFor();
+assert.equal(await page.locator('.admin-agenda-day-group[open]').count(),0,'Horários iniciam recolhidos');
+await page.locator('.admin-agenda-day-group summary').last().click();
 await page.getByText('Falha temporária',{exact:true}).waitFor();
-assert.equal(await page.locator('.admin-agenda-day-group[open]').count(),2);
+assert.equal(await page.locator('.admin-agenda-day-group[open]').count(),1);
 assert.equal(await page.locator('#admin-booking-occurrence-close').count(),0,'Sem IDs duplicados dos cabeçalhos individuais');
 await page.getByRole('button',{name:'Tentar novamente'}).click();
 await page.waitForFunction(()=>document.querySelectorAll('[data-booking-row]').length===8);
 assert.equal(await page.locator('.admin-agenda-day-group').count(),2);
 await page.locator('.admin-agenda-day-group summary').first().click();
+await page.locator('.admin-agenda-day-group summary').last().click();
 assert.equal(await page.locator('.admin-agenda-day-group[open]').count(),1);
 await page.evaluate(()=>jQuery('.admin-agenda-day-group').trigger('agenda:refresh-certificates'));
 await page.waitForFunction(()=>document.querySelectorAll('.admin-agenda-day-roster[aria-busy]').length===0);
 assert.equal(await page.locator('.admin-agenda-day-group[open]').count(),1,'Atualização preserva seções recolhidas');
 assert.equal(calls.length,5,'Carrega os dois horários, repete falha e atualiza atestados');
-await page.locator('.admin-agenda-day-group summary').first().click();
+await page.locator('.admin-agenda-day-group summary').last().click();
 assert(await page.locator('.admin-agenda-day-group').evaluateAll(groups=>groups.every(g=>{
  const last=g.querySelector('[data-booking-row]:last-child');
  return !last || last.getBoundingClientRect().bottom<=g.getBoundingClientRect().bottom;
@@ -50,6 +53,9 @@ await page.setViewportSize({width:390,height:844});
 assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Tela móvel sem transbordamento');
 await page.getByRole('button',{name:'Voltar ao calendário',exact:true}).last().click();
 assert.equal(await page.locator('#admin-agenda-day-modal').count(),0);
-console.log('Chamada diária: todos os horários expandidos, agendamentos, recolhimento independente, repetição de falha, atualização e tela móvel OK.');
+await page.evaluate(()=>openDay('2026-12-04'));
+assert.equal(await page.locator('.admin-agenda-day-group[open]').count(),0,'Reabrir no celular inicia recolhido');
+await page.getByRole('button',{name:'Voltar ao calendário',exact:true}).last().click();
+console.log('Chamada diária: horários inicialmente recolhidos, agendamentos, recolhimento independente, repetição de falha, atualização e tela móvel OK.');
 }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

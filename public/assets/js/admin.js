@@ -769,7 +769,7 @@
                     const time = String(event.startStr).slice(11, 16);
                     const end = String(event.endStr || '').slice(11, 16);
                     const label = [time + (end ? ' às ' + end : ''), event.title, props.espaco].filter(Boolean).join(' — ');
-                    const $group = $('<details>', { class: 'admin-agenda-day-group', open: true }).appendTo($body);
+                    const $group = $('<details>', { class: 'admin-agenda-day-group' }).appendTo($body);
                     const $summary = $('<summary>', { class: 'admin-weekday-head admin-weekly-location-toggle' }).appendTo($group);
                     $('<span>', { class: 'admin-weekday-toggle-icon', 'aria-hidden': 'true', text: '▸' }).appendTo($summary);
                     $('<strong>', { text: label }).appendTo($summary);

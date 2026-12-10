@@ -1292,6 +1292,7 @@
                 $dayModal.addClass('hidden').attr('aria-hidden', 'true');
                 $('#agenda-details-modal-back-actions').removeClass('hidden');
                 App.agenda.renderizarDetalhesAgenda({ event: event });
+                App.agenda.atualizarPessoasAgendamento(true);
             }
 
             function loadDay() {

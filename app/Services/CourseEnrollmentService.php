@@ -374,11 +374,13 @@ class CourseEnrollmentService
                 COALESCE(aic.validade_certificado, ac.validade_certificado) AS atestado_clinico_validade,
                 CASE WHEN aic.id IS NOT NULL THEN 'importado' WHEN ac.id IS NOT NULL THEN 'interno' ELSE '' END AS atestado_clinico_origem,
                 CASE WHEN ac.id IS NOT NULL AND (ac.validado_em IS NULL OR ac.validado_em < COALESCE(ac.updated_at, ac.created_at)) THEN 1 ELSE 0 END AS atestado_clinico_novo_envio,
+                ac.id AS atestado_clinico_novo_arquivo_id,
                 CASE WHEN aid.id IS NULL THEN ad.id ELSE NULL END AS atestado_dermatologico_id,
                 COALESCE(IF(aid.id IS NOT NULL, 'validado', NULL), ad.status_validacao) AS atestado_dermatologico_status,
                 COALESCE(aid.validade_certificado, ad.validade_certificado) AS atestado_dermatologico_validade,
                 CASE WHEN aid.id IS NOT NULL THEN 'importado' WHEN ad.id IS NOT NULL THEN 'interno' ELSE '' END AS atestado_dermatologico_origem,
-                CASE WHEN ad.id IS NOT NULL AND (ad.validado_em IS NULL OR ad.validado_em < COALESCE(ad.updated_at, ad.created_at)) THEN 1 ELSE 0 END AS atestado_dermatologico_novo_envio
+                CASE WHEN ad.id IS NOT NULL AND (ad.validado_em IS NULL OR ad.validado_em < COALESCE(ad.updated_at, ad.created_at)) THEN 1 ELSE 0 END AS atestado_dermatologico_novo_envio,
+                ad.id AS atestado_dermatologico_novo_arquivo_id
             FROM inscricoes_turma i
             INNER JOIN pessoas p ON p.id = i.pessoa_id
             INNER JOIN turmas t ON t.id = i.turma_id
@@ -391,8 +393,8 @@ class CourseEnrollmentService
             LEFT JOIN pessoas responsavel ON responsavel.id = vr.responsavel_pessoa_id
             LEFT JOIN atestados_saude ac ON ac.id = (SELECT a.id FROM atestados_saude a WHERE a.pessoa_id = p.id AND a.tipo_atestado = 'clinico' ORDER BY a.id DESC LIMIT 1)
             LEFT JOIN atestados_saude ad ON ad.id = (SELECT a.id FROM atestados_saude a WHERE a.pessoa_id = p.id AND a.tipo_atestado = 'dermatologico' ORDER BY a.id DESC LIMIT 1)
-            LEFT JOIN atestados_saude_importados aic ON ac.id IS NULL AND aic.id = (SELECT ai.id FROM atestados_saude_importados ai WHERE ai.cpf = p.cpf AND ai.tipo_atestado = 'clinico' AND ai.status_importacao = 'ativo' ORDER BY ai.data_atualizacao_origem DESC, ai.id_externo DESC LIMIT 1)
-            LEFT JOIN atestados_saude_importados aid ON ad.id IS NULL AND aid.id = (SELECT ai.id FROM atestados_saude_importados ai WHERE ai.cpf = p.cpf AND ai.tipo_atestado = 'dermatologico' AND ai.status_importacao = 'ativo' ORDER BY ai.data_atualizacao_origem DESC, ai.id_externo DESC LIMIT 1)
+            LEFT JOIN atestados_saude_importados aic ON aic.id = (SELECT ai.id FROM atestados_saude_importados ai WHERE ai.cpf = p.cpf AND ai.tipo_atestado = 'clinico' AND ai.status_importacao = 'ativo' ORDER BY ai.data_atualizacao_origem DESC, ai.id_externo DESC LIMIT 1)
+            LEFT JOIN atestados_saude_importados aid ON aid.id = (SELECT ai.id FROM atestados_saude_importados ai WHERE ai.cpf = p.cpf AND ai.tipo_atestado = 'dermatologico' AND ai.status_importacao = 'ativo' ORDER BY ai.data_atualizacao_origem DESC, ai.id_externo DESC LIMIT 1)
             " . $whereSql . "
             ORDER BY " . $orderSql . " LIMIT " . $pageSize . " OFFSET " . $offset);
         $stmt->execute($params);
@@ -1416,18 +1418,20 @@ class CourseEnrollmentService
                 CASE WHEN aic.id IS NOT NULL THEN 'validado' ELSE ac.status_validacao END AS atestado_clinico_status,
                 CASE WHEN aic.id IS NULL THEN ac.id ELSE NULL END AS atestado_clinico_arquivo_id,
                 CASE WHEN ac.id IS NOT NULL AND (ac.validado_em IS NULL OR ac.validado_em < COALESCE(ac.updated_at, ac.created_at)) THEN 1 ELSE 0 END AS atestado_clinico_novo_envio,
+                ac.id AS atestado_clinico_novo_arquivo_id,
                 COALESCE(aid.id, ad.id) AS atestado_dermatologico_validado_id,
                 COALESCE(aid.validade_certificado, ad.validade_certificado) AS atestado_dermatologico_validade,
                 CASE WHEN aid.id IS NOT NULL THEN 'importado' WHEN ad.id IS NOT NULL THEN 'interno' ELSE '' END AS atestado_dermatologico_origem,
                 CASE WHEN aid.id IS NOT NULL THEN 'validado' ELSE ad.status_validacao END AS atestado_dermatologico_status,
                 CASE WHEN aid.id IS NULL THEN ad.id ELSE NULL END AS atestado_dermatologico_arquivo_id,
-                CASE WHEN ad.id IS NOT NULL AND (ad.validado_em IS NULL OR ad.validado_em < COALESCE(ad.updated_at, ad.created_at)) THEN 1 ELSE 0 END AS atestado_dermatologico_novo_envio
+                CASE WHEN ad.id IS NOT NULL AND (ad.validado_em IS NULL OR ad.validado_em < COALESCE(ad.updated_at, ad.created_at)) THEN 1 ELSE 0 END AS atestado_dermatologico_novo_envio,
+                ad.id AS atestado_dermatologico_novo_arquivo_id
             FROM inscricoes_turma i INNER JOIN pessoas p ON p.id=i.pessoa_id
             LEFT JOIN turmas_chamadas ch ON ch.inscricao_turma_id=i.id AND ch.data_aula=:data
             LEFT JOIN atestados_saude ac ON ac.id=(SELECT a.id FROM atestados_saude a WHERE a.pessoa_id=p.id AND a.tipo_atestado='clinico' ORDER BY a.id DESC LIMIT 1)
             LEFT JOIN atestados_saude ad ON ad.id=(SELECT a.id FROM atestados_saude a WHERE a.pessoa_id=p.id AND a.tipo_atestado='dermatologico' ORDER BY a.id DESC LIMIT 1)
-            LEFT JOIN atestados_saude_importados aic ON ac.id IS NULL AND aic.id=(SELECT ai.id FROM atestados_saude_importados ai WHERE ai.cpf=p.cpf AND ai.tipo_atestado='clinico' AND ai.status_importacao='ativo' ORDER BY ai.data_atualizacao_origem DESC, ai.id_externo DESC LIMIT 1)
-            LEFT JOIN atestados_saude_importados aid ON ad.id IS NULL AND aid.id=(SELECT ai.id FROM atestados_saude_importados ai WHERE ai.cpf=p.cpf AND ai.tipo_atestado='dermatologico' AND ai.status_importacao='ativo' ORDER BY ai.data_atualizacao_origem DESC, ai.id_externo DESC LIMIT 1)
+            LEFT JOIN atestados_saude_importados aic ON aic.id=(SELECT ai.id FROM atestados_saude_importados ai WHERE ai.cpf=p.cpf AND ai.tipo_atestado='clinico' AND ai.status_importacao='ativo' ORDER BY ai.data_atualizacao_origem DESC, ai.id_externo DESC LIMIT 1)
+            LEFT JOIN atestados_saude_importados aid ON aid.id=(SELECT ai.id FROM atestados_saude_importados ai WHERE ai.cpf=p.cpf AND ai.tipo_atestado='dermatologico' AND ai.status_importacao='ativo' ORDER BY ai.data_atualizacao_origem DESC, ai.id_externo DESC LIMIT 1)
             WHERE i.turma_id=:turma AND i.status IN ('matriculada','suspensa','excluida_por_falta')
             ORDER BY CASE i.status WHEN 'matriculada' THEN 1 WHEN 'suspensa' THEN 2 ELSE 3 END,
                 CASE WHEN i.status='matriculada' THEN CASE ch.status WHEN 'ausente' THEN 1 WHEN 'presente' THEN 2 WHEN 'justificado' THEN 3 ELSE 0 END ELSE 0 END,

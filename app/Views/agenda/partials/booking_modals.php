@@ -15,8 +15,8 @@ $needsProfileCompletion = $needsProfileCompletion ?? false;
             <div id="painel-evento" class="stack-form">
                 <p class="muted">Clique em um horário no calendário para ver local, vagas e regras.</p>
             </div>
-            <div id="agenda-access-warning" class="<?php echo empty($profile) ? 'auth-action-notice' : 'alert-inline'; ?><?php echo empty($schedulablePeople) ? '' : ' hidden'; ?>">
-                <?php if (empty($profile)) { ?>
+            <div id="agenda-access-warning" class="<?php echo !\App\Core\Auth::check() ? 'auth-action-notice' : 'alert-inline'; ?><?php echo empty($schedulablePeople) ? '' : ' hidden'; ?>">
+                <?php if (!\App\Core\Auth::check()) { ?>
                     <strong>Entre na sua conta para agendar</strong>
                     <p>Faça login para agendar treinos para você ou um dependente, clique no botão "Entrar". Ainda não tem cadastro? Crie sua conta para começar, clique em "Criar cadastro".</p>
                     <div class="auth-action-notice-buttons">
@@ -70,7 +70,7 @@ $needsProfileCompletion = $needsProfileCompletion ?? false;
                 <input type="hidden" name="data_hora_inicio" id="data_hora_inicio">
                 <div class="person-choice-group">
                     <span>Selecione abaixo a pessoa para agendar</span>
-                    <div id="agenda-person-options" class="agenda-person-options<?php echo empty($schedulablePeople) ? ' hidden' : ''; ?>" data-agenda-authenticated="<?php echo !empty($profile) ? '1' : '0'; ?>">
+                    <div id="agenda-person-options" class="agenda-person-options<?php echo empty($schedulablePeople) ? ' hidden' : ''; ?>" data-agenda-authenticated="<?php echo \App\Core\Auth::check() ? '1' : '0'; ?>">
                         <?php foreach ($schedulablePeople as $person) { ?>
                             <label class="agenda-person-card is-disabled" data-person-choice-card="1">
                                 <span class="agenda-person-line"><input type="radio" name="person_id" disabled><span class="agenda-person-main"><?php echo e($person['nome_completo']); ?></span></span>
@@ -78,7 +78,7 @@ $needsProfileCompletion = $needsProfileCompletion ?? false;
                             </label>
                         <?php } ?>
                     </div>
-                    <?php if (empty($profile)) { ?>
+                    <?php if (!\App\Core\Auth::check()) { ?>
                     <div class="auth-action-notice" role="note">
                         <strong>Entre na sua conta para agendar</strong>
                         <p>Faça login para agendar treinos para você ou um dependente, clique no botão "Entrar". Ainda não tem cadastro? Crie sua conta para começar, clique em "Criar cadastro".</p>
@@ -89,7 +89,7 @@ $needsProfileCompletion = $needsProfileCompletion ?? false;
                     </div>
                     <?php } ?>
                     <small class="muted<?php echo empty($schedulablePeople) ? '' : ' hidden'; ?>" id="agenda-person-helper" data-agenda-person-helper="1">
-                        <?php if (empty($profile)) { ?>Faça login para liberar os nomes disponíveis para agendamento.<?php } else { ?><?php echo e($registrationBlock['mensagem'] ?? 'Complete seu cadastro para liberar os nomes disponíveis para agendamento.'); ?><?php } ?>
+                        <?php if (!\App\Core\Auth::check()) { ?>Faça login para liberar os nomes disponíveis para agendamento.<?php } else { ?><?php echo e($registrationBlock['mensagem'] ?? 'Complete seu cadastro para liberar os nomes disponíveis para agendamento.'); ?><?php } ?>
                     </small>
                 </div>
                 <label>
@@ -107,7 +107,7 @@ $needsProfileCompletion = $needsProfileCompletion ?? false;
     </div>
 </div>
 
-<?php if (empty($profile)) { ?>
+<?php if (!\App\Core\Auth::check()) { ?>
     <div id="agenda-login-reminder" class="popup-overlay hidden" aria-hidden="true">
         <div class="popup-card popup-agenda-reminder-card" role="dialog" aria-modal="true" aria-labelledby="agenda-login-reminder-title">
             <div class="popup-head"><h3 id="agenda-login-reminder-title">Faça login para agendar</h3></div>

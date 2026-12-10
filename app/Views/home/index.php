@@ -339,7 +339,7 @@ $suggestedCourseModalities = array_slice($suggestedCourseModalities, 0, 3);
 </div>
 
 <div id="home-training-calendar-modal" class="popup-overlay hidden" aria-hidden="true">
-<section class="popup-card home-training-calendar-card" id="home-training-agenda" data-home-authenticated="<?php echo \App\Core\Auth::check() ? '1' : '0'; ?>" role="dialog" aria-modal="true" aria-labelledby="home-training-calendar-title">
+<section class="popup-card home-training-calendar-card" id="home-training-agenda" data-agenda-needs-profile-completion="<?php echo !empty($needsProfileCompletion) ? '1' : '0'; ?>" data-home-authenticated="<?php echo \App\Core\Auth::check() ? '1' : '0'; ?>" role="dialog" aria-modal="true" aria-labelledby="home-training-calendar-title">
     <div class="popup-head section-head">
         <div>
             <h2 id="home-training-calendar-title">Agenda de treinos <span id="home-training-calendar-location"></span></h2>

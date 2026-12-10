@@ -53,6 +53,9 @@ try {
 session_name($appConfig['session_name']);
 session_start();
 
+// HTML e JSON dependem da sessão e não devem reutilizar conteúdo de outra autenticação.
+header('Cache-Control: private, no-store, max-age=0');
+
 define('ROOT_PATH', dirname(__DIR__));
 
 require ROOT_PATH . '/app/Helpers/functions.php';

@@ -3,13 +3,13 @@
         <div>
             <h1>Agenda de treinos e avaliações</h1>
             <p class="muted">Para concluir um agendamento, o usuário precisa estar autenticado e com cadastro completo.</p>
-            <?php if (empty($profile) || (int) ($profile['cadastro_completo'] ?? 0) !== 1) { ?>
+            <?php if (!\App\Core\Auth::check() || (int) ($profile['cadastro_completo'] ?? 0) !== 1) { ?>
                 <div class="alert-inline">
                     As inscrições para os cursos esportivos e os agendamentos para treinos são exclusivos para moradores de São Bernardo do Campo.
                     Será exigido comprovante de endereço ao se matricular e também no dia do agendamento.
                 </div>
             <?php } ?>
-            <?php if (empty($profile)) { ?>
+            <?php if (!\App\Core\Auth::check()) { ?>
                 <div class="alert-inline">
                     Faça login para liberar os nomes disponíveis para agendamento nesta agenda.
                 </div>
@@ -81,7 +81,7 @@
             <div
                 id="calendario-treinos"
                 class="calendar-shell"
-                data-agenda-authenticated="<?php echo !empty($profile) ? '1' : '0'; ?>"
+                data-agenda-authenticated="<?php echo \App\Core\Auth::check() ? '1' : '0'; ?>"
                 data-agenda-needs-profile-completion="<?php echo !empty($needsProfileCompletion) ? '1' : '0'; ?>"
             ></div>
         </div>
@@ -98,8 +98,8 @@
             <div id="painel-evento" class="stack-form">
                 <p class="muted">Clique em um horário no calendário para ver local, vagas e regras.</p>
             </div>
-            <div id="agenda-access-warning" class="<?php echo empty($profile) ? 'auth-action-notice' : 'alert-inline'; ?><?php echo empty($schedulablePeople) ? '' : ' hidden'; ?>">
-                <?php if (empty($profile)) { ?>
+            <div id="agenda-access-warning" class="<?php echo !\App\Core\Auth::check() ? 'auth-action-notice' : 'alert-inline'; ?><?php echo empty($schedulablePeople) ? '' : ' hidden'; ?>">
+                <?php if (!\App\Core\Auth::check()) { ?>
                     <strong>Entre na sua conta para agendar</strong>
                     <p>Faça login para agendar treinos para você ou um dependente, clique no botão "Entrar". Ainda não tem cadastro? Crie sua conta para começar, clique em "Criar cadastro".</p>
                     <div class="auth-action-notice-buttons">
@@ -178,7 +178,7 @@
                     <div
                         id="agenda-person-options"
                         class="agenda-person-options<?php echo empty($schedulablePeople) ? ' hidden' : ''; ?>"
-                        data-agenda-authenticated="<?php echo !empty($profile) ? '1' : '0'; ?>"
+                        data-agenda-authenticated="<?php echo \App\Core\Auth::check() ? '1' : '0'; ?>"
                     >
                         <?php foreach ($schedulablePeople as $person) { ?>
                             <label class="agenda-person-card is-disabled" data-person-choice-card="1">
@@ -190,7 +190,7 @@
                             </label>
                         <?php } ?>
                     </div>
-                    <?php if (empty($profile)) { ?>
+                    <?php if (!\App\Core\Auth::check()) { ?>
                     <div class="auth-action-notice" role="note">
                         <strong>Entre na sua conta para agendar</strong>
                         <p>Faça login para agendar treinos para você ou um dependente, clique no botão "Entrar". Ainda não tem cadastro? Crie sua conta para começar, clique em "Criar cadastro".</p>
@@ -201,7 +201,7 @@
                     </div>
                     <?php } ?>
                     <small class="muted<?php echo empty($schedulablePeople) ? '' : ' hidden'; ?>" id="agenda-person-helper" data-agenda-person-helper="1">
-                        <?php if (empty($profile)) { ?>
+                        <?php if (!\App\Core\Auth::check()) { ?>
                             Faça login para liberar os nomes disponíveis para agendamento.
                         <?php } else { ?>
                             <?php echo e($registrationBlock['mensagem'] ?? 'Complete seu cadastro para liberar os nomes disponíveis para agendamento.'); ?>
@@ -228,7 +228,7 @@
     </div>
 </div>
 
-<?php if (empty($profile)) { ?>
+<?php if (!\App\Core\Auth::check()) { ?>
     <div id="agenda-login-reminder" class="popup-overlay hidden" aria-hidden="true">
         <div class="popup-card popup-agenda-reminder-card" role="dialog" aria-modal="true" aria-labelledby="agenda-login-reminder-title">
             <div class="popup-head">

@@ -54,6 +54,15 @@ $renderEnrollmentCertificate = static function (array $enrollment, string $type,
     } elseif ($status === 'reprovado') { $icon = '!'; $iconClass = 'is-expired'; $iconMessage = $label . ' reprovado e aguardando regularização.'; }
     elseif ($status !== '') { $icon = '!'; $iconClass = 'is-warning'; $iconMessage = $label . ' aguardando validação administrativa.'; }
     ?><span class="health-certificate-summary"><span class="health-certificate-summary-text"><strong><?php echo e($label); ?></strong><small><span class="muted">(importado)</span> <span class="muted"><?php echo e($statusLabel); ?></span><?php if ($icon !== '') { ?> <button type="button" class="admin-status-icon-button <?php echo e($iconClass); ?>" data-certificate-status-alert="1" data-alert-level="erro" data-alert-message="<?php echo e($iconMessage); ?>" title="<?php echo e($iconMessage); ?>"><?php if ($iconClass === 'is-expired') { ?><span class="admin-status-icon-circle">!</span><?php } elseif ($iconClass === 'is-warning') { ?><span class="admin-status-icon-triangle">!</span><?php } else { ?><span class="admin-status-icon-ok">OK</span><?php } ?></button><?php } ?></small></span></span><?php
+    if (!empty($enrollment['atestado_' . $type . '_novo_envio'])) {
+        $newFileId = (int) ($enrollment['atestado_' . $type . '_novo_arquivo_id'] ?? 0);
+        ?><small class="health-certificate-new-submission">Novo atestado <strong><?php echo $type === 'clinico' ? 'CLÍNICO' : 'DERMATOLÓGICO'; ?></strong> inserido — aguardando validação</small><?php
+        if ($newFileId > 0) {
+            ?><a class="class-attendance-pdf" href="<?php echo e(url($certificateDocumentBase . '?certificate_id=' . $newFileId)); ?>" target="_blank" rel="noopener" title="Abrir novo PDF">PDF novo</a>
+            <button type="button" class="link-button" data-open-health-certificate-validation="1" data-person-id="<?php echo e((string) ($enrollment['pessoa_id'] ?? 0)); ?>" data-certificate-type="<?php echo e($type); ?>">Analisar novo atestado</button><?php
+        }
+    }
+
 };
 ?>
 <section class="admin-section-panel course-enrollment-management" data-admin-section="inscricoes">

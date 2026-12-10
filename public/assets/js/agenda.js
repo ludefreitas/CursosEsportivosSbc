@@ -305,55 +305,56 @@
             $text.append(document.createTextNode('.'));
         },
 
+        sincronizarAutenticacaoAgenda: function (needsProfileCompletion, message) {
+            const needsCompletion = !!needsProfileCompletion;
+            const text = String(message || 'Complete seu cadastro para liberar os nomes disponíveis para agendamento.');
+            $('#agenda-person-options').attr('data-agenda-authenticated', '1').data('agendaAuthenticated', '1');
+            $('#calendario-treinos').attr('data-agenda-authenticated', '1')
+                .attr('data-agenda-needs-profile-completion', needsCompletion ? '1' : '0');
+            $('#home-training-agenda').attr('data-home-authenticated', '1')
+                .attr('data-agenda-needs-profile-completion', needsCompletion ? '1' : '0');
+            $('#form-agendamento .auth-action-notice').addClass('hidden');
+            $('#agenda-access-warning').removeClass('auth-action-notice').addClass('alert-inline')
+                .data('defaultHtml', '').data('defaultText', needsCompletion ? text : '')
+                .text(needsCompletion ? text : '').toggleClass('hidden', !needsCompletion);
+            $('#agenda-person-helper').text(text).toggleClass('hidden', !needsCompletion);
+            App.core.fecharPopupCustomizado('#agenda-login-reminder');
+            if (!needsCompletion) App.core.fecharPopupCustomizado('#agenda-profile-reminder');
+        },
+
         atualizarPessoasAgendamento: function (forceLoad) {
-            const $calendar = $('#calendario-treinos');
             const $options = $('#agenda-person-options');
-            const $helper = $('#agenda-person-helper');
-            const shouldForceLoad = forceLoad === true;
-
-            if ($options.length === 0) {
-                return;
-            }
-
-            if (!shouldForceLoad && String($options.data('agendaAuthenticated') || '') !== '1') {
-                return;
-            }
-
-            $.getJSON(App.core.buildUrl('/agenda/pessoas'))
-                .done(function (response) {
-                    const people = response && Array.isArray(response.people) ? response.people : [];
-                    const needsProfileCompletion = !!(response && response.needs_profile_completion);
-
-                    $options.html('');
-                    $options.toggleClass('hidden', people.length === 0);
-                    $options.data('agendaAuthenticated', '1');
-                    $calendar.attr('data-agenda-authenticated', '1');
-                    $calendar.attr('data-agenda-needs-profile-completion', needsProfileCompletion ? '1' : '0');
-
-                    if ($helper.length > 0) {
-                        $helper.text(String((response && response.message) || 'Complete seu cadastro para liberar os nomes disponíveis para agendamento.'));
-                        $helper.toggleClass('hidden', !needsProfileCompletion);
-                    }
-
-                    App.core.fecharPopupCustomizado('#agenda-login-reminder');
-
-                    if (!needsProfileCompletion) {
-                        App.core.fecharPopupCustomizado('#agenda-profile-reminder');
-
-                        if (App.state.agendaPendingEventData) {
-                            App.agenda.renderizarDetalhesAgenda(App.state.agendaPendingEventData);
-                        }
-                    }
-                })
-                .fail(function (xhr) {
-                    const erro = App.core.extrairMensagemErroAjax(xhr);
-
-                    if (xhr.status === 401 && erro.redirectUrl !== '') {
-                        App.core.abrirPopup('erro', erro.mensagem, function () {
-                            window.location.href = erro.redirectUrl;
-                        });
-                    }
-                });
+            if ($options.length === 0) return;
+            if (forceLoad !== true && String($options.data('agendaAuthenticated') || '') !== '1') return;
+            // Reutiliza a consulta em andamento; não usar cache de uma sessão anterior.
+            if (App.state.agendaPeopleRequest) return App.state.agendaPeopleRequest;
+            const request = $.ajax({
+                url: App.core.buildUrl('/agenda/pessoas'),
+                dataType: 'json',
+                cache: false
+            });
+            App.state.agendaPeopleRequest = request;
+            request.done(function (response) {
+                if (!response || response.success !== true) return;
+                const $calendar = $('#home-training-agenda').length ? $('#home-training-agenda') : $('#calendario-treinos');
+                const changed = String($options.data('agendaAuthenticated') || '') !== '1'
+                    || ($('#home-training-agenda').length > 0 && String($calendar.attr('data-home-authenticated') || '') !== '1')
+                    || String($calendar.attr('data-agenda-needs-profile-completion') || '0') !== (response.needs_profile_completion ? '1' : '0');
+                if (!changed) return; // Preservar pessoa selecionada e aceites ao voltar de outra aba/aplicativo.
+                App.agenda.sincronizarAutenticacaoAgenda(response.needs_profile_completion, response.message);
+                // Não reabrir um modal fechado enquanto a consulta estava em andamento.
+                if (App.state.agendaPendingEventData && !$('#agenda-details-modal').hasClass('hidden')) {
+                    App.agenda.renderizarDetalhesAgenda(App.state.agendaPendingEventData);
+                }
+            }).fail(function (xhr) {
+                if (xhr.status === 401 && String($options.data('agendaAuthenticated') || '') === '1') {
+                    // Atualizar também o cabeçalho e remover dados da sessão expirada.
+                    window.location.reload();
+                }
+            }).always(function () {
+                App.state.agendaPeopleRequest = null;
+            });
+            return request;
         },
 
         podeAbrirDetalhesAgenda: function () {
@@ -362,7 +363,8 @@
             if ($calendar.length === 0) {
                 const $homeCalendar = $('#home-training-agenda');
                 if ($homeCalendar.length === 0) return true;
-                return String($homeCalendar.attr('data-home-authenticated') || '') === '1';
+                return String($homeCalendar.attr('data-home-authenticated') || '') === '1'
+                    && String($homeCalendar.attr('data-agenda-needs-profile-completion') || '') !== '1';
             }
 
             if (String($calendar.attr('data-agenda-authenticated') || '') !== '1') {
@@ -987,7 +989,14 @@
             });
 
             App.agenda.iniciarCalendario();
-            App.agenda.atualizarPessoasAgendamento();
+            App.agenda.atualizarPessoasAgendamento(true);
+            // Celulares podem manter a página em memória ao trocar de aplicativo ou voltar pelo histórico.
+            $(window).on('pageshow.agendaSession', function (event) {
+                if (event.originalEvent && event.originalEvent.persisted) App.agenda.atualizarPessoasAgendamento(true);
+            });
+            $(document).on('visibilitychange.agendaSession', function () {
+                if (document.visibilityState === 'visible') App.agenda.atualizarPessoasAgendamento(true);
+            });
         }
     });
 
