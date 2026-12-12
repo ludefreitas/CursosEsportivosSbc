@@ -54,8 +54,9 @@ class DashboardController extends Controller
     public function index(): void
     {
         $bookingRequest = $this->isAjaxRequest() && ($_GET['painel'] ?? '') === 'agendamentos';
+        $enrollmentRequest = $this->isAjaxRequest() && ($_GET['painel'] ?? '') === 'inscricoes';
         if (!Auth::check()) {
-            if ($bookingRequest) {
+            if ($bookingRequest || $enrollmentRequest) {
                 $this->jsonResponse(['success' => false, 'message' => 'Faça login para consultar seus agendamentos.'], 401);
             }
             redirect_to_login_modal('/dashboard');
@@ -74,6 +75,13 @@ class DashboardController extends Controller
             redirect_to_profile_completion_modal('/dashboard');
         }
 
+        if ($enrollmentRequest) {
+            $user = (new UserService())->currentAccountWithRoles();
+            $professorEnrollmentDeletionEnabled = $user && has_role($user['roles'] ?? [], 'teacher');
+            $courseEnrollmentHistory = (new CourseEnrollmentService())->dashboardEnrollments((int)($_GET['temporada_inscricoes']??0));
+            ob_start(); require ROOT_PATH.'/app/Views/dashboard/partials/course_enrollment_rows.php';
+            $this->jsonResponse(['success'=>true,'html'=>(string)ob_get_clean()]);
+        }
         $bookingHistory = (new DashboardBookingService())->listForAccount(
             (int) Auth::id(), (int) ($_GET['ano_agendamentos'] ?? 0), (int) ($_GET['mes_agendamentos'] ?? 0)
         );

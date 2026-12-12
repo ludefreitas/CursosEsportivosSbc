@@ -3109,10 +3109,9 @@ class AdminController extends Controller
         $this->assertAdminAccess();
 
         try {
-            $this->jsonResponse([
-                'success' => true,
-                'enrollments' => $this->adminService->listPersonEnrollments((int) ($_GET['id'] ?? 0)),
-            ]);
+            $this->jsonResponse(array_merge(['success'=>true], $this->adminService->personEnrollmentHistory(
+                (int) ($_GET['id'] ?? 0), (int) ($_GET['temporada_id'] ?? 0)
+            )));
         } catch (\Throwable $e) {
             $this->jsonResponse(['success' => false, 'message' => $e->getMessage()], 422);
         }

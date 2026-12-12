@@ -2732,45 +2732,6 @@
                 showList(String($(this).attr('data-people-list-view') || 'people'));
             });
 
-            $(document).on('click', '[data-person-enrollments="1"]', function () {
-                const $button = $(this);
-                const personId = String($button.attr('data-person-id') || '0');
-                const personName = String($button.attr('data-person-name') || '');
-                const professorView = $('#admin-people-panel').attr('data-professor-view') === '1';
-                const $modal = $('#admin-person-enrollments-modal');
-                const $content = $('#admin-person-enrollments-content').empty().append($('<p>', { class: 'muted', text: 'Carregando inscrições...' }));
-                $('#admin-person-enrollments-subtitle').text(personName);
-                $modal.removeClass('hidden').attr('aria-hidden', 'false');
-
-                $.ajax({
-                    url: App.core.buildUrl(professorView ? '/professor/pessoas/inscricoes' : '/admin/pessoas/inscricoes'),
-                    method: 'GET', dataType: 'json', data: { id: personId }
-                }).done(function (response) {
-                    $content.empty();
-                    const enrollments = response && Array.isArray(response.enrollments) ? response.enrollments : [];
-                    if (!enrollments.length) {
-                        $content.append($('<p>', { class: 'muted', text: 'Esta pessoa ainda não possui inscrições.' }));
-                        return;
-                    }
-                    const $table = $('<table>', { class: 'data-table' });
-                    $table.append($('<thead>').append($('<tr>')
-                        .append($('<th>', { text: 'Temporada' }), $('<th>', { text: 'Turma' }), $('<th>', { text: 'Local' }), $('<th>', { text: 'Ação' }))));
-                    const $body = $('<tbody>');
-                    enrollments.forEach(function (item) {
-                        const $details = $('<button>', { type: 'button', class: 'link-button admin-person-link', text: 'Detalhes', 'data-person-enrollment-details': '1' }).data('enrollment', item);
-                        $body.append($('<tr>').append(
-                            $('<td>', { text: displayValue(item.temporada_nome) }),
-                            $('<td>', { text: displayValue(item.turma_nome) }),
-                            $('<td>', { text: displayValue(item.local_apelido) }),
-                            $('<td>').append($details)
-                        ));
-                    });
-                    $content.append($('<div>', { class: 'table-wrap' }).append($table.append($body)));
-                }).fail(function (xhr) {
-                    $content.empty().append($('<p>', { class: 'alert-inline', text: App.core.extrairMensagemErroAjax(xhr).mensagem }));
-                });
-            });
-
             $(document).on('click', '[data-person-enrollment-details="1"]', function () {
                 const item = $(this).data('enrollment') || {};
                 const $content = $('#admin-person-enrollment-details-content').empty();

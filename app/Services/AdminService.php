@@ -301,12 +301,26 @@ class AdminService
     /**
      * Lista as inscrições de uma pessoa usando apenas as tabelas já existentes.
      */
-    public function listPersonEnrollments(int $personId): array
+    public function personEnrollmentHistory(int $personId, int $requestedSeason = 0): array
+    {
+        if ($personId <= 0) throw new RuntimeException('Pessoa inválida para consulta de inscrições.');
+        $stmt = Database::connection()->prepare('SELECT DISTINCT te.id, te.nome, te.data_inicio
+            FROM inscricoes_turma i JOIN turmas t ON t.id=i.turma_id JOIN temporadas te ON te.id=t.temporada_id
+            WHERE i.pessoa_id=:pessoa_id ORDER BY te.data_inicio DESC, te.id DESC');
+        $stmt->execute([':pessoa_id'=>$personId]);
+        $seasons=[];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $season) $seasons[(int)$season['id']]=$season['nome'];
+        $selected=isset($seasons[$requestedSeason])?$requestedSeason:0;
+        return ['seasons'=>$seasons, 'season'=>$selected, 'enrollments'=>$selected>0?$this->listPersonEnrollments($personId,$selected):[]];
+    }
+
+    public function listPersonEnrollments(int $personId, int $seasonId = 0): array
     {
         if ($personId <= 0) {
             throw new RuntimeException('Pessoa inválida para consulta de inscrições.');
         }
 
+        if ($seasonId <= 0) return [];
         $stmt = Database::connection()->prepare('
             SELECT i.*, t.nome AS turma_nome, t.observacao AS turma_observacao, te.nome AS temporada_nome,
                    m.nome AS modalidade_nome,
@@ -321,10 +335,10 @@ class AdminService
             INNER JOIN modalidades m ON m.id = t.modalidade_id
             INNER JOIN locais_treino l ON l.id = t.local_treino_id
             INNER JOIN espacos_treino e ON e.id = t.espaco_treino_id
-            WHERE i.pessoa_id = :pessoa_id
+            WHERE i.pessoa_id = :pessoa_id AND t.temporada_id = :season_id
             ORDER BY i.created_at DESC, i.id DESC
         ');
-        $stmt->execute([':pessoa_id' => $personId]);
+        $stmt->execute([':pessoa_id' => $personId, ':season_id' => $seasonId]);
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
         $statusLabels = [
             'aguardando_matricula' => 'Aguardando matrícula',

@@ -291,14 +291,26 @@ class ProfessorController extends Controller
         }
     }
 
+    public function personBookings(): void
+    {
+        $this->assertProfessorMutationAccess();
+        try {
+            $bookingHistory=(new \App\Services\DashboardBookingService())->listForPerson(
+                (int)($_GET['id']??0),(int)($_GET['ano_agendamentos']??0),(int)($_GET['mes_agendamentos']??0));
+            $bookingAdminPerson=$bookingHistory['person'];
+            $bookingPersonEndpoint=url('/professor/pessoas/agendamentos');
+            ob_start(); require ROOT_PATH.'/app/Views/dashboard/partials/booking_history.php'; $html=(string)ob_get_clean();
+            $this->jsonResponse(['success'=>true,'person'=>$bookingAdminPerson,'html'=>$html]);
+        } catch (\Throwable $e) { $this->jsonResponse(['success'=>false,'message'=>$e->getMessage()],422); }
+    }
+
     public function personEnrollments(): void
     {
         $this->assertProfessorMutationAccess();
         try {
-            $this->jsonResponse([
-                'success' => true,
-                'enrollments' => $this->adminService->listPersonEnrollments((int) ($_GET['id'] ?? 0)),
-            ]);
+            $this->jsonResponse(array_merge(['success'=>true], $this->adminService->personEnrollmentHistory(
+                (int) ($_GET['id'] ?? 0), (int) ($_GET['temporada_id'] ?? 0)
+            )));
         } catch (\Throwable $e) {
             $this->jsonResponse(['success' => false, 'message' => $e->getMessage()], 422);
         }

@@ -282,6 +282,7 @@ return [
     ['POST', '/professor/minhas-turmas/tokens/excluir', [ProfessorController::class, 'excludeEnrollmentToken']],
     ['GET', '/professor/pessoas/detalhe', [ProfessorController::class, 'personDetails']],
     ['GET', '/professor/pessoas/inscricoes', [ProfessorController::class, 'personEnrollments']],
+    ['GET', '/professor/pessoas/agendamentos', [ProfessorController::class, 'personBookings']],
     ['GET', '/professor/pessoas/lista', [ProfessorController::class, 'peoplePanel']],
     ['GET', '/professor/usuarios/detalhe', [ProfessorController::class, 'userDetails']],
     ['GET', '/professor/usuarios/dependentes', [ProfessorController::class, 'userDependents']],

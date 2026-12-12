@@ -240,7 +240,7 @@
                         </td>
                         <?php if (empty($internView)) { ?><td>
                             <button type="button" class="link-button admin-person-link" data-person-enrollments="1" data-person-id="<?php echo e((string) $person['id']); ?>" data-person-name="<?php echo e((string) $person['nome_completo']); ?>">Ver inscrições</button>
-                            <?php if (empty($professorView)) { ?><br><button type="button" class="link-button admin-person-link" data-person-bookings="1" data-person-id="<?php echo e((string) $person['id']); ?>" data-person-name="<?php echo e((string) $person['nome_completo']); ?>">Agendamentos</button><br><?php } ?>
+                            <?php if (empty($internView)) { ?><br><button type="button" class="link-button admin-person-link" data-person-bookings="1" data-person-id="<?php echo e((string) $person['id']); ?>" data-person-name="<?php echo e((string) $person['nome_completo']); ?>">Agendamentos</button><br><?php } ?>
                             <button type="button" class="link-button" data-notification-send="pessoa" data-person-id="<?php echo e((string) $person['id']); ?>">Notificar responsável</button>
                         </td><?php } ?>
                     </tr>
@@ -486,7 +486,7 @@
 <?php } ?>
 </div>
 
-<?php if (empty($professorView) && empty($internView)) { ?>
+<?php if (empty($internView)) { ?>
 <div class="popup-overlay hidden" id="admin-person-bookings-modal" aria-hidden="true">
     <div class="popup-card admin-person-bookings-card" role="dialog" aria-modal="true" aria-labelledby="admin-person-bookings-title">
         <div class="popup-head"><h3 id="admin-person-bookings-title">Agendamentos da pessoa</h3><button type="button" class="popup-close-icon" data-close-person-bookings aria-label="Fechar agendamentos">&times;</button></div>

@@ -218,7 +218,7 @@ class CourseEnrollmentService
         throw new RuntimeException('Esta turma não possui vaga compatível com o perfil e a condição informados.');
     }
 
-    public function listForAuthenticatedAccount(): array
+    public function listForAuthenticatedAccount(int $seasonId = 0): array
     {
         if (!Auth::check()) { return []; }
         $pdo = Database::connection();
@@ -241,10 +241,10 @@ class CourseEnrollmentService
             INNER JOIN espacos_treino e ON e.id=t.espaco_treino_id
             WHERE EXISTS (
                 SELECT 1 FROM contas c INNER JOIN pessoas titular ON titular.cpf=c.cpf
-                LEFT JOIN vinculos_responsaveis vr ON vr.responsavel_pessoa_id=titular.id
+                LEFT JOIN vinculos_responsaveis vr ON vr.responsavel_pessoa_id=titular.id AND vr.data_fim IS NULL
                 WHERE c.id=:conta_id AND (p.id=titular.id OR p.id=vr.dependente_pessoa_id)
-            ) ORDER BY te.data_inicio DESC, te.id DESC, i.created_at DESC");
-        $stmt->execute([':conta_id' => Auth::id()]);
+            )" . ($seasonId > 0 ? " AND te.id=:season_id" : "") . " ORDER BY te.data_inicio DESC, te.id DESC, i.created_at DESC");
+        $stmt->execute([':conta_id' => Auth::id()] + ($seasonId > 0 ? [':season_id' => $seasonId] : []));
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
         foreach ($rows as &$row) {
             $row['tipo_inscricao_label'] = self::ENROLLMENT_TYPE_LABELS[(string) ($row['tipo_inscricao'] ?? '')] ?? 'Não identificado';
@@ -263,22 +263,25 @@ class CourseEnrollmentService
 
     public function dashboardEnrollments(int $requestedSeason, int $highlightedEnrollment = 0): array
     {
-        $rows = $this->listForAuthenticatedAccount();
+        if (!Auth::check()) return ['seasons'=>[], 'season'=>0, 'enrollments'=>[]];
+        $scope = ' FROM inscricoes_turma i JOIN pessoas p ON p.id=i.pessoa_id
+            JOIN turmas t ON t.id=i.turma_id JOIN temporadas te ON te.id=t.temporada_id
+            WHERE EXISTS (SELECT 1 FROM contas c JOIN pessoas titular ON titular.cpf=c.cpf
+                LEFT JOIN vinculos_responsaveis vr ON vr.responsavel_pessoa_id=titular.id AND vr.data_fim IS NULL
+                WHERE c.id=:conta_id AND (p.id=titular.id OR p.id=vr.dependente_pessoa_id))';
+        $pdo = Database::connection();
+        $stmt = $pdo->prepare('SELECT DISTINCT te.id, te.nome, te.data_inicio' . $scope . ' ORDER BY te.data_inicio DESC, te.id DESC');
+        $stmt->execute([':conta_id'=>Auth::id()]);
         $seasons = [];
-        foreach ($rows as $row) {
-            $seasonId = (int) $row['temporada_id'];
-            $seasons[$seasonId] = $row['temporada_nome'];
-            if ((int) $row['id'] === $highlightedEnrollment) {
-                $requestedSeason = $seasonId;
-            }
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $season) $seasons[(int)$season['id']] = $season['nome'];
+        if ($highlightedEnrollment > 0) {
+            $highlight = $pdo->prepare('SELECT te.id' . $scope . ' AND i.id=:highlight_id');
+            $highlight->execute([':conta_id'=>Auth::id(), ':highlight_id'=>$highlightedEnrollment]);
+            $requestedSeason = (int) ($highlight->fetchColumn() ?: $requestedSeason);
         }
-
-        $selectedSeason = isset($seasons[$requestedSeason]) ? $requestedSeason : array_key_first($seasons);
-        return [
-            'seasons' => $seasons,
-            'season' => $selectedSeason,
-            'enrollments' => array_filter($rows, static fn(array $row): bool => (int) $row['temporada_id'] === $selectedSeason),
-        ];
+        $selectedSeason = isset($seasons[$requestedSeason]) ? $requestedSeason : 0;
+        return ['seasons'=>$seasons, 'season'=>$selectedSeason,
+            'enrollments'=>$selectedSeason > 0 ? $this->listForAuthenticatedAccount($selectedSeason) : []];
     }
 
     public function listForManagement(string $sortBy = 'ordem_inscricao', string $sortDirection = 'asc', string $statusFilter = 'todos', string $conditionFilter = 'todas', int $classId = 0, int $professorAccountId = 0, int $seasonId = 0, string $groupBy = '', int $groupId = 0, int $secondaryGroupId = 0, int $page = 1, int $pageSize = 100): array

@@ -2,6 +2,7 @@
     'use strict';
     let request = null, sequence = 0, personId = null, opener = null;
     let filters = { year: 0, month: 0 };
+    let endpoint = '/admin/pessoas/agendamentos';
     function close() {
         sequence++;
         if (request) request.abort();
@@ -18,7 +19,7 @@
         const $content = $('#admin-person-bookings-content').attr('aria-busy', 'true');
         if (!$content.children().length) $content.append($('<p>', { text: 'Carregando agendamentos…', class: 'muted' }));
         request = $.ajax({
-            url: window.App.core.buildUrl('/admin/pessoas/agendamentos'), method: 'GET', dataType: 'json', cache: false,
+            url: window.App.core.buildUrl(endpoint), method: 'GET', dataType: 'json', cache: false,
             data: { id: selectedPerson, ano_agendamentos: filters.year, mes_agendamentos: filters.month }
         }).done(function (response) {
             if (version !== sequence || selectedPerson !== personId) return;
@@ -46,6 +47,7 @@
         event.preventDefault();
         const $modal = $('#admin-person-bookings-modal');
         if (!$modal.length) return;
+        endpoint = $('#admin-people-panel').attr('data-professor-view') === '1' ? '/professor/pessoas/agendamentos' : '/admin/pessoas/agendamentos';
         personId = String($(this).attr('data-person-id') || '0'); opener = this;
         $('#admin-person-bookings-title').text('Agendamentos de ' + String($(this).attr('data-person-name') || 'pessoa selecionada'));
         $('#admin-person-bookings-content').empty();
