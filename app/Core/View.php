@@ -33,10 +33,11 @@ class View
                 try {
                     (new \App\Services\AccountAccessService())->touchAuthenticatedAccount();
                     $profileService = new ProfileService();
-                    $person = $profileService->getAuthenticatedPerson();
+                    // Não usar $person aqui: extract(EXTR_SKIP) deve preservar o cadastro completo do controlador.
+                    $layoutAuthenticatedPerson = $profileService->getAuthenticatedPerson();
                     $registrationBlock = $profileService->getRegistrationBlockForAuthenticatedPerson();
 
-                    $data['profileCompletionRequired'] = $registrationBlock !== null || !$person || (int) ($person['cadastro_completo'] ?? 0) !== 1;
+                    $data['profileCompletionRequired'] = $registrationBlock !== null || !$layoutAuthenticatedPerson || (int) ($layoutAuthenticatedPerson['cadastro_completo'] ?? 0) !== 1;
                     $data['profileCompletionBlockMessage'] = (string) ($registrationBlock['mensagem'] ?? '');
                 } catch (\Throwable $e) {
                     $data['profileCompletionRequired'] = false;
