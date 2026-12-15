@@ -106,7 +106,7 @@ class AdminController extends Controller
                 'modalidades',
                 'temporadas',
                 'turmas',
-                'turmas-locais',
+                'turmas-locais', 'turmas-professor',
                 'turmas-criterio-etario', 'turmas-atestados',
                 'cronograma-turmas',
                 'status-turmas',
@@ -2383,6 +2383,9 @@ class AdminController extends Controller
 
     private function buildSectionData(string $sectionName, array $user): array
     {
+        if ($sectionName === 'turmas-professor' && !$this->canManageUserRoles($user)) {
+            throw new \RuntimeException('Esta área é exclusiva do Admin e Admin Master.');
+        }
         if ($sectionName === 'turmas-atestados') {
             $_SESSION['class_certificate_rule_csrf'] ??= bin2hex(random_bytes(32));
             return ['sectionName'=>$sectionName,'professorView'=>false,'certificateRuleClasses'=>(new \App\Services\ClassCertificateRuleService())->listClasses()];
@@ -2661,7 +2664,7 @@ class AdminController extends Controller
             $data['courseLocationsManagement'] = $this->adminService->listTrainingLocationsForSpaceForm();
         }
 
-        if (in_array($sectionName, ['temporadas', 'turmas', 'turmas-locais', 'cronograma-turmas', 'status-turmas'], true)) {
+        if (in_array($sectionName, ['temporadas', 'turmas', 'turmas-locais', 'turmas-professor', 'cronograma-turmas', 'status-turmas'], true)) {
             $courseService = new CourseEnrollmentService();
             $data['courseManagementView'] = $sectionName;
             $data['courseSeasons'] = $courseService->listSeasonsForManagement();
@@ -3041,7 +3044,7 @@ class AdminController extends Controller
             $classData = $_POST;
             $classData['_atribuir_criador_como_professor'] = 1;
             (new CourseEnrollmentService())->createClass((int) $user['conta_id'], $classData);
-            $view = ($_POST['course_management_view'] ?? '') === 'turmas-locais' ? 'turmas-locais' : 'turmas';
+            $view = in_array(($_POST['course_management_view'] ?? ''), ['turmas-locais', 'turmas-professor'], true) ? $_POST['course_management_view'] : 'turmas';
             $this->jsonResponse(['success' => true, 'message' => !empty($_POST['id']) ? 'Turma [' . (int) $_POST['id'] . '] atualizada com sucesso.' : 'Turma criada com sucesso.', 'html' => $this->renderCourseManagementPanelHtml($view)]);
         } catch (\Throwable $e) { $this->jsonResponse(['success' => false, 'message' => $e->getMessage()], 422); }
     }
@@ -3173,7 +3176,7 @@ class AdminController extends Controller
         $user = $this->assertAdminAccess();
         try {
             (new CourseEnrollmentService())->deactivate(trim((string) ($_POST['entidade'] ?? '')), (int) ($_POST['id'] ?? 0), (int) $user['conta_id']);
-            $view = trim((string) ($_POST['entidade'] ?? '')) === 'temporada' ? 'temporadas' : (($_POST['course_management_view'] ?? '') === 'turmas-locais' ? 'turmas-locais' : 'turmas');
+            $view = trim((string) ($_POST['entidade'] ?? '')) === 'temporada' ? 'temporadas' : (in_array(($_POST['course_management_view'] ?? ''), ['turmas-locais', 'turmas-professor'], true) ? $_POST['course_management_view'] : 'turmas');
             $this->jsonResponse(['success' => true, 'message' => 'Registro inativado com sucesso.', 'html' => $this->renderCourseManagementPanelHtml($view)]);
         } catch (\Throwable $e) { $this->jsonResponse(['success' => false, 'message' => $e->getMessage()], 422); }
     }
@@ -3408,9 +3411,13 @@ class AdminController extends Controller
 
     public function filterCourseClasses(): void
     {
-        $this->assertAdminAccess();
+        $user = $this->assertAdminAccess();
+        if (($_GET['tipo'] ?? '') === 'turmas-professor' && !$this->canManageUserRoles($user)) {
+            $this->jsonResponse(['success' => false, 'message' => 'Esta área é exclusiva do Admin e Admin Master.'], 403);
+            return;
+        }
         $view = (string) ($_GET['tipo'] ?? 'turmas');
-        $view = $view === 'turmas-locais' ? 'turmas-locais' : 'turmas';
+        $view = in_array($view, ['turmas-locais', 'turmas-professor'], true) ? $view : 'turmas';
         $seasonId = max(0, (int) ($_GET['temporada_id'] ?? 0));
         $groupId = max(0, (int) ($_GET['grupo_id'] ?? 0));
         if ($seasonId <= 0) {
@@ -3421,7 +3428,7 @@ class AdminController extends Controller
         $courseManagementView = $view;
         $allClasses = (new CourseEnrollmentService())->listClassesForManagement();
         $secondaryId = max(0, (int) ($_GET['subgrupo_id'] ?? 0));
-        $filter = \App\Services\CourseClassBrowserFilter::filter($allClasses, $view, $seasonId, $groupId, $secondaryId);
+        $filter = \App\Services\CourseClassBrowserFilter::filter($allClasses, $view, $seasonId, $groupId, $secondaryId, $view === 'turmas-professor' ? \App\Services\CourseClassBrowserFilter::staffNames() : []);
         $courseClassGroups = $filter['groups'];
         $courseClasses = $filter['classes'];
 
@@ -3435,7 +3442,7 @@ class AdminController extends Controller
         $secondaryHtml = (string) ob_get_clean();
         ob_start();
         if ($groupId > 0 && $secondaryId <= 0) {
-            echo '<p class="muted">Selecione ' . ($view === 'turmas-locais' ? 'uma modalidade' : 'um local') . ' para consultar as turmas.</p>';
+            echo '<p class="muted">Selecione ' . ($view === 'turmas-professor' ? 'um professor ou estagiário' : ($view === 'turmas-locais' ? 'uma modalidade' : 'um local')) . ' para consultar as turmas.</p>';
         } else {
             require ROOT_PATH . '/app/Views/admin/partials/course_class_card_list.php';
         }
@@ -3452,8 +3459,9 @@ class AdminController extends Controller
     private function renderCourseManagementPanelHtml(string $view = 'temporadas'): string
     {
         $currentAdmin = $this->assertAdminAccess();
+        if ($view === 'turmas-professor' && !$this->canManageUserRoles($currentAdmin)) { throw new \RuntimeException('Esta área é exclusiva do Admin e Admin Master.'); }
         $canAccessMasterSections = $this->canAccessMasterSections($currentAdmin);
-        $courseManagementView = in_array($view, ['turmas', 'turmas-locais'], true) ? $view : 'temporadas';
+        $courseManagementView = in_array($view, ['turmas', 'turmas-locais', 'turmas-professor'], true) ? $view : 'temporadas';
         $courseService = new CourseEnrollmentService();
         $courseSeasons = $courseService->listSeasonsForManagement();
         $courseSeasonOrigins = $courseService->listSeasonOriginsForManagement();

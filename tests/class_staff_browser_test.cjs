@@ -1,0 +1,26 @@
+const fs=require('fs'),assert=require('assert'),cp=require('child_process');
+const {chromium}=require('C:/Users/Aberto/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const render=(...args)=>cp.execFileSync('php',['tests/fixtures/class_staff_browser.php',...args.map(String)],{encoding:'utf8'}).replace(/^\uFEFF/,'');
+(async()=>{const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});try{
+const page=await browser.newPage({viewport:{width:1050,height:900}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+await page.setContent('<meta name="viewport" content="width=device-width,initial-scale=1"><body class="admin-page">'+render()+'</body>');
+for(const name of ['core','admin','professor'])await page.addStyleTag({content:fs.readFileSync('public/assets/css/'+name+'.css','utf8')});
+await page.addScriptTag({content:fs.readFileSync('tmp/tutorial-realista/jquery.min.js','utf8')});
+await page.exposeFunction('staffFilter',data=>JSON.parse(render('filter',data.temporada_id,data.grupo_id||0,data.subgrupo_id||0)));
+await page.evaluate(()=>{window.App={admin:{},state:{},core:{abrirPopup:(...a)=>{throw Error(a.join(' '));},extrairMensagemErroAjax:()=>({mensagem:'Erro'})}};window.requests=[];$.ajax=function(options){requests.push(options.data);const d=$.Deferred();staffFilter(options.data).then(r=>d.resolve(r)).catch(e=>d.reject(e));return d.promise();};});
+const script=fs.readFileSync('public/assets/js/admin.js','utf8'),start=script.indexOf('            function layoutClassFilterLine('),end=script.indexOf("            $(document).on('click', '[data-course-create]'",start);
+await page.addScriptTag({content:script.slice(start,end)});
+await page.evaluate(()=>App.admin.initializeAdminClassBrowsers($(document)));
+await page.locator('[data-class-group="1"]').waitFor();await page.locator('[data-class-group="1"]').click();
+const person=page.locator('[data-class-secondary="101"]');await person.waitFor();
+const more=page.locator('[data-class-filter-more="secondary"]');await more.waitFor({state:'visible'});
+await more.click();assert.equal(await more.getAttribute('aria-expanded'),'true');assert((await more.innerText()).includes('Menos'));
+assert.equal(await person.evaluate(e=>getComputedStyle(e).fontSize),'12px');
+await person.click();await page.locator('[data-course-class-card="1"]').waitFor();assert.equal(await page.locator('[data-course-class-card]').count(),1);
+for(const selector of ['[data-course-edit="class"]','[data-course-assign-professor]','[data-course-class-status-open]','[data-course-class-delete]','[data-course-class-attendance]','[data-course-class-enrollments]','[data-enrollment-move]'])assert(await page.locator('[data-course-class-card="1"] '+selector).isVisible());
+await page.locator('[data-class-group="2"]').click();await page.locator('[data-class-secondary="201"]').waitFor();await page.locator('[data-class-secondary="201"]').click();await page.waitForFunction(()=>document.querySelector('[data-class-result-summary]').textContent==='1 turma encontrada.');
+assert.equal(await page.locator('[data-course-class-card="1"]').count(),1);
+await page.setViewportSize({width:390,height:844});await page.waitForTimeout(180);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+await page.locator('[data-class-season="2"]').click();await page.waitForFunction(()=>!document.querySelector('[data-class-group="2"]'));assert.equal(await page.locator('[data-course-class-card]').count(),0);assert.deepEqual(errors,[]);
+console.log('OK: professor/estagiário via AJAX, fonte menor, Mais/Menos, ações compartilhadas, temporada e celular.');
+}finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

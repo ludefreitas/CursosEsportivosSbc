@@ -43,6 +43,7 @@
             <?php if (empty($internView)) { ?><button type="button" class="admin-nav-button" data-admin-nav-target="turmas-criterio-etario">Turmas por critério etário</button><?php } ?>
             <?php if (empty($internView)) { ?><button type="button" class="admin-nav-button" data-admin-nav-target="turmas-atestados">Turmas por atestados</button><?php } ?>
             <button type="button" class="admin-nav-button" data-admin-nav-target="turmas-locais">Turmas por local</button>
+            <?php if (has_role($user['roles'] ?? [], 'admin') || has_role($user['roles'] ?? [], 'master_admin')) { ?><button type="button" class="admin-nav-button" data-admin-nav-target="turmas-professor">Turmas por professor</button><?php } ?>
             <button type="button" class="admin-nav-button" data-admin-nav-target="turmas">Turmas por modalidade</button>
             <button type="button" class="admin-nav-button" data-admin-nav-target="usuarios">Usuários</button>
             <button type="button" class="admin-nav-button" data-admin-nav-target="usuarios-online">Usuários online</button>

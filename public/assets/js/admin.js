@@ -7790,7 +7790,7 @@
             });
             $(window).off('resize.adminClassBrowser').on('resize.adminClassBrowser', function () {
                 window.clearTimeout(App.state.adminClassBrowserResizeTimer);
-                App.state.adminClassBrowserResizeTimer = window.setTimeout(function () { $('[data-admin-class-browser]').each(function () { layoutClassFilterLine($(this).find('[data-class-filter-line="season"]')); layoutClassFilterLine($(this).find('[data-class-group-line]:not(.hidden)')); }); }, 120);
+                App.state.adminClassBrowserResizeTimer = window.setTimeout(function () { $('[data-admin-class-browser]').each(function () { layoutClassFilterLine($(this).find('[data-class-filter-line="season"]')); layoutClassFilterLine($(this).find('[data-class-group-line]:not(.hidden)')); layoutClassFilterLine($(this).find('[data-class-secondary-line]')); }); }, 120);
             });
             $(document).on('click', '[data-course-create]', function () {
                 openModal(String($(this).attr('data-course-create') || ''), null);

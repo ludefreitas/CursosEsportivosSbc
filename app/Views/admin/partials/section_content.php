@@ -2600,7 +2600,7 @@ if (!isset($formatarStatusAgendamentoAdmin)) {
         require ROOT_PATH . '/app/Views/admin/partials/course_management_panel.php';
     }
 } ?>
-<?php if (in_array($sectionName, ['temporadas', 'turmas', 'turmas-locais'], true)) { ?>
+<?php if (in_array($sectionName, ['temporadas', 'turmas', 'turmas-locais', 'turmas-professor'], true)) { ?>
     <?php $courseManagementView = $sectionName; ?>
     <?php require ROOT_PATH . '/app/Views/admin/partials/course_management_panel.php'; ?>
 <?php } ?>

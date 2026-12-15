@@ -2569,3 +2569,19 @@ body:has(#admin-agenda-day-modal) :is(#admin-booking-justification-modal, #modal
     #admin-person-booking-history td { display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 8px; padding: 6px 0; border: 0; overflow-wrap: anywhere; }
     #admin-person-booking-history td::before { content: attr(data-label); font-weight: 700; }
 }
+
+/* Filtros das listas de turmas: uma linha inicialmente, com expansão opcional. */
+.age-criterion-filters .compact-class-filter-options, .class-timeline .compact-class-filter-options {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    flex-wrap: nowrap;
+    overflow: hidden;
+}
+.age-criterion-filters .compact-class-filter-options > *, .class-timeline .compact-class-filter-options > * { flex-shrink: 0; }
+.age-criterion-filters .compact-class-filter-options.is-expanded, .class-timeline .compact-class-filter-options.is-expanded { flex-wrap: wrap; }
+[data-admin-class-browser="staff"] [data-class-filter-options="secondary"] .admin-class-filter-button {
+    font-size: 12px;
+    padding: 7px 10px;
+}
+.age-criterion-filters .compact-class-filter-options.is-expanded .admin-class-filter-button, .class-timeline .compact-class-filter-options.is-expanded .admin-class-filter-button { white-space: normal; overflow-wrap: anywhere; }

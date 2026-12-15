@@ -1,6 +1,7 @@
 <?php
+$groupByStaff = ($courseManagementView ?? '') === 'turmas-professor';
 $groupByLocation = ($courseManagementView ?? 'turmas') === 'turmas-locais';
-$filterType = $groupByLocation ? 'location' : 'modality';
+$filterType = $groupByStaff ? 'staff' : ($groupByLocation ? 'location' : 'modality');
 $filterLabel = $groupByLocation ? 'local' : 'modalidade';
 $availableSeasons = [];
 foreach (($courseSeasons ?? []) as $season) {
@@ -17,8 +18,8 @@ foreach (($courseClasses ?? []) as $class) {
 <article class="content-card admin-class-browser" data-admin-class-browser="<?php echo e($filterType); ?>" data-class-filter-url="<?php echo e(url('/admin/turmas/filtro')); ?>" data-class-management-view="<?php echo e((string) $courseManagementView); ?>">
     <div class="course-table-heading">
         <div>
-            <h2><?php echo $groupByLocation ? 'Turmas por local' : 'Turmas por modalidade'; ?></h2>
-            <p class="muted">Selecione uma temporada e depois <?php echo $groupByLocation ? 'um local' : 'uma modalidade'; ?>.</p>
+            <h2><?php echo $groupByStaff ? 'Turmas por professor' : ($groupByLocation ? 'Turmas por local' : 'Turmas por modalidade'); ?></h2>
+            <p class="muted">Selecione uma temporada e depois <?php echo $groupByStaff ? 'o tipo de vínculo e o professor ou estagiário' : ($groupByLocation ? 'um local' : 'uma modalidade'); ?>.</p>
         </div>
         <button type="button" class="btn btn-primary" data-course-create="class">Criar turma</button>
     </div>
@@ -39,7 +40,7 @@ foreach (($courseClasses ?? []) as $class) {
         </div>
 
         <div class="admin-class-filter-block">
-            <strong><?php echo $groupByLocation ? 'Locais' : 'Modalidades'; ?></strong>
+            <strong><?php echo $groupByStaff ? 'Tipo de vínculo' : ($groupByLocation ? 'Locais' : 'Modalidades'); ?></strong>
             <div class="admin-class-filter-line" data-class-group-line>
                 <div class="admin-class-filter-options" data-class-filter-options="group"><span class="muted">Selecione uma temporada.</span></div>
                 <button type="button" class="link-button admin-class-filter-more hidden" data-class-filter-more="group" aria-expanded="false">Mais...</button>
@@ -47,7 +48,7 @@ foreach (($courseClasses ?? []) as $class) {
         </div>
 
         <div class="admin-class-filter-block hidden" data-class-secondary-block>
-            <strong><?php echo $groupByLocation ? 'Modalidades do local' : 'Locais da modalidade'; ?></strong>
+            <strong><?php echo $groupByStaff ? 'Professores ou estagiários' : ($groupByLocation ? 'Modalidades do local' : 'Locais da modalidade'); ?></strong>
             <div class="admin-class-filter-line" data-class-secondary-line>
                 <div class="admin-class-filter-options" data-class-filter-options="secondary"></div>
                 <button type="button" class="link-button admin-class-filter-more hidden" data-class-filter-more="secondary" aria-expanded="false">Mais...</button>
@@ -59,7 +60,7 @@ foreach (($courseClasses ?? []) as $class) {
                 $courseClasses = $focusedClasses;
                 require ROOT_PATH . '/app/Views/admin/partials/course_class_card_list.php';
             } else { ?>
-                <p class="muted">Selecione <?php echo $groupByLocation ? 'um local' : 'uma modalidade'; ?> para consultar as turmas.</p>
+                <p class="muted">Selecione <?php echo $groupByStaff ? 'o tipo de vínculo e o professor ou estagiário' : ($groupByLocation ? 'um local' : 'uma modalidade'); ?> para consultar as turmas.</p>
             <?php } ?>
         </div>
     <?php } ?>

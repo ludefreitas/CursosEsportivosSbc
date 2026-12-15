@@ -1,5 +1,5 @@
 <?php if (($courseClasses ?? []) === []) { ?>
-    <p class="muted">Selecione <?php echo ($courseManagementView ?? 'turmas') === 'turmas-locais' ? 'um local' : 'uma modalidade'; ?> para consultar as turmas.</p>
+    <p class="muted">Selecione <?php echo ($courseManagementView ?? '') === 'turmas-professor' ? 'um professor ou estagiário' : (($courseManagementView ?? 'turmas') === 'turmas-locais' ? 'um local' : 'uma modalidade'); ?> para consultar as turmas.</p>
 <?php } else { ?>
     <?php foreach ($courseClasses as $class) { ?>
         <article class="content-card professor-class-card admin-class-card" data-course-class-card="<?php echo e((string) $class['id']); ?>">
