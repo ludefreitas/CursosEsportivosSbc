@@ -11,6 +11,12 @@ foreach ($certificateClasses as $class) { $certificateSeasons[(int) $class['temp
         </div></div>
         <div class="admin-class-filter-block"><strong>Locais</strong><div class="professor-class-filter-buttons" data-certificate-filter="local" role="group" aria-label="Locais"><span class="muted">Selecione uma temporada.</span></div></div>
         <div class="admin-class-filter-block"><strong>Modalidades do local</strong><div class="professor-class-filter-buttons" data-certificate-filter="modalidade" role="group" aria-label="Modalidades do local"><span class="muted">Selecione um local.</span></div></div>
+        <div class="admin-class-filter-block"><strong>Exigência de atestados</strong><div class="professor-class-filter-buttons" data-certificate-filter="exigencia" role="group" aria-label="Exigência de atestados">
+            <button type="button" class="btn btn-secondary admin-class-filter-button is-active" data-certificate-filter-value="" aria-pressed="true">Todas as regras</button>
+            <button type="button" class="btn btn-secondary admin-class-filter-button" data-certificate-filter-value="dois" aria-pressed="false">Exigem dois atestados</button>
+            <button type="button" class="btn btn-secondary admin-class-filter-button" data-certificate-filter-value="clinico" aria-pressed="false">Exigem apenas clínico</button>
+            <button type="button" class="btn btn-secondary admin-class-filter-button" data-certificate-filter-value="dermatologico" aria-pressed="false">Exigem apenas dermatológico</button>
+        </div></div>
     </div>
     <p class="muted" data-certificate-list-status role="status">Selecione a temporada, o local e a modalidade para consultar as turmas.</p>
     <div class="course-class-grid" data-certificate-class-list>

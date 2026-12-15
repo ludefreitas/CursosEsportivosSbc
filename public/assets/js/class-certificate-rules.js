@@ -1,6 +1,21 @@
 (function (window, $) {
     'use strict';
     function cards($panel) { return $panel.find('[data-certificate-class]'); }
+    function refresh($panel) {
+        const selected = name => String($panel.find('[data-certificate-filter="' + name + '"] .is-active').attr('data-certificate-filter-value') || '');
+        const season = selected('temporada'), location = selected('local');
+        const modality = selected('modalidade'), requirement = selected('exigencia');
+        let count = 0;
+        cards($panel).each(function () {
+            const clinical = $(this).find('[data-certificate-type="clinico"]').attr('data-effective') === 'exigir';
+            const dermal = $(this).find('[data-certificate-type="dermatologico"]').attr('data-effective') === 'exigir';
+            const matches = !requirement || (requirement === 'dois' && clinical && dermal) || (requirement === 'clinico' && clinical && !dermal) || (requirement === 'dermatologico' && !clinical && dermal);
+            const visible = !!(matches && season && location && modality && this.dataset.season === season && this.dataset.location === location && this.dataset.modality === modality);
+            this.hidden = !visible;
+            if (visible) count++;
+        });
+        $panel.find('[data-certificate-list-status]').text(season && location && modality ? count + (count === 1 ? ' turma encontrada.' : ' turmas encontradas.') : 'Selecione a temporada, o local e a modalidade para consultar as turmas.');
+    }
     function refill($group, $cards, key, placeholder) {
         const values = new Map();
         $cards.each(function () { values.set(this.dataset[key], this.dataset[key + 'Name']); });
@@ -27,14 +42,7 @@
         if ($group.attr('data-certificate-filter') === 'local') {
             refill($panel.find('[data-certificate-filter="modalidade"]'), $seasonCards.filter(function () { return this.dataset.location === location; }), 'modality', 'Selecione a modalidade');
         }
-        const modality = selected('modalidade');
-        let count = 0;
-        cards($panel).each(function () {
-            const visible = !!(season && location && modality && this.dataset.season === season && this.dataset.location === location && this.dataset.modality === modality);
-            this.hidden = !visible;
-            if (visible) count++;
-        });
-        $panel.find('[data-certificate-list-status]').text(season && location && modality ? count + (count === 1 ? ' turma encontrada.' : ' turmas encontradas.') : 'Selecione a temporada, o local e a modalidade para consultar as turmas.');
+        refresh($panel);
     });
     $(document).on('click', '[data-certificate-change]', function () {
         const $input = $(this), $field = $input.closest('[data-certificate-type]');
@@ -63,6 +71,7 @@
             Object.assign(record, rules);
             $details.attr('data-course-class-details', JSON.stringify(record));
             $card.find('[data-certificate-save-status]').text('Regra salva.');
+            refresh($panel);
         }).fail(function (xhr) { failed((xhr.responseJSON || {}).message); })
             .always(function () { $radios.prop('disabled', false); });
         function failed(message) {
