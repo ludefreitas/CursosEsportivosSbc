@@ -2445,9 +2445,9 @@
 .age-criterion-radios legend { font-size: 14px; font-weight: 700; padding: 0 5px; }
 .age-criterion-radios label { display: flex; align-items: center; gap: 6px; font-size: 14px; cursor: pointer; }
 .age-criterion-radios input { width: auto; margin: 0; }
-[data-age-class][hidden] { display: none !important; }
-[data-age-class-list] { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; }
-[data-age-class] { min-width: 0; overflow-wrap: anywhere; }
+[data-age-class][hidden], [data-certificate-class][hidden] { display: none !important; }
+[data-age-class-list], [data-certificate-class-list] { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; }
+[data-age-class], [data-certificate-class] { min-width: 0; overflow-wrap: anywhere; }
 
 .age-criterion-filters .admin-class-filter-block + .admin-class-filter-block { border-top: 2px solid #15839a; padding-top: 12px; }
 .age-criterion-filters .professor-class-filter-buttons { flex-wrap: wrap; gap: 8px; margin-top: 8px; }

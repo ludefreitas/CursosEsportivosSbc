@@ -31,6 +31,7 @@
             <button type="button" class="admin-nav-button" data-admin-nav-target="usuarios-pessoas">Pessoas - alunos</button>
             <?php if (empty($internView)) { ?><button type="button" class="admin-nav-button" data-admin-nav-target="status-turmas">Status turmas</button><?php } ?>
             <?php if (empty($internView)) { ?><button type="button" class="admin-nav-button" data-admin-nav-target="turmas-criterio-etario">Turmas por critério etário</button><?php } ?>
+            <?php if (empty($internView)) { ?><button type="button" class="admin-nav-button" data-admin-nav-target="turmas-atestados">Turmas por atestados</button><?php } ?>
         </div>
     </nav>
 

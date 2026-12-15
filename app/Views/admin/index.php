@@ -41,6 +41,7 @@
             <button type="button" class="admin-nav-button" data-admin-nav-target="status-turmas">Status turmas</button>
             <button type="button" class="admin-nav-button" data-admin-nav-target="temporadas">Temporadas</button>
             <?php if (empty($internView)) { ?><button type="button" class="admin-nav-button" data-admin-nav-target="turmas-criterio-etario">Turmas por critério etário</button><?php } ?>
+            <?php if (empty($internView)) { ?><button type="button" class="admin-nav-button" data-admin-nav-target="turmas-atestados">Turmas por atestados</button><?php } ?>
             <button type="button" class="admin-nav-button" data-admin-nav-target="turmas-locais">Turmas por local</button>
             <button type="button" class="admin-nav-button" data-admin-nav-target="turmas">Turmas por modalidade</button>
             <button type="button" class="admin-nav-button" data-admin-nav-target="usuarios">Usuários</button>

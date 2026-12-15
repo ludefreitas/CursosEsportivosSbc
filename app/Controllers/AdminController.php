@@ -107,7 +107,7 @@ class AdminController extends Controller
                 'temporadas',
                 'turmas',
                 'turmas-locais',
-                'turmas-criterio-etario',
+                'turmas-criterio-etario', 'turmas-atestados',
                 'cronograma-turmas',
                 'status-turmas',
             ];
@@ -2349,6 +2349,22 @@ class AdminController extends Controller
      * Monta apenas os dados necessarios para a seção solicitada.
      */
 
+    public function changeClassCertificateRule(): void
+    {
+        $user = $this->assertAdminAccess();
+        try {
+            if (empty($_SESSION['class_certificate_rule_csrf']) || !is_string($_POST['csrf'] ?? null)
+                || !hash_equals($_SESSION['class_certificate_rule_csrf'], $_POST['csrf'])) {
+                throw new \RuntimeException('Sessão inválida. Abra novamente a página de atestados.');
+            }
+            $certificateRules = (new \App\Services\ClassCertificateRuleService())->change(
+                (int) ($_POST['turma_id'] ?? 0), (string) ($_POST['tipo'] ?? ''), (string) ($_POST['regra'] ?? ''),
+                (string) ($_POST['regra_anterior'] ?? ''), (int) $user['conta_id'], true
+            );
+            $this->jsonResponse(['success' => true, 'certificate_rules' => $certificateRules]);
+        } catch (\Throwable $error) { $this->jsonResponse(['success' => false, 'message' => $error->getMessage()], 422); }
+    }
+
     public function changeClassAgeCriterion(): void
     {
         $user = $this->assertAdminAccess();
@@ -2367,6 +2383,10 @@ class AdminController extends Controller
 
     private function buildSectionData(string $sectionName, array $user): array
     {
+        if ($sectionName === 'turmas-atestados') {
+            $_SESSION['class_certificate_rule_csrf'] ??= bin2hex(random_bytes(32));
+            return ['sectionName'=>$sectionName,'professorView'=>false,'certificateRuleClasses'=>(new \App\Services\ClassCertificateRuleService())->listClasses()];
+        }
         if ($sectionName === 'turmas-criterio-etario') {
             $_SESSION['class_age_criterion_csrf'] ??= bin2hex(random_bytes(32));
             $service = new \App\Services\CourseEnrollmentService();

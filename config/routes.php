@@ -266,6 +266,8 @@ return [
     ['POST', '/professor/modalidades/cronogramas', [ProfessorController::class, 'saveModalitySchedule']],
     ['GET', '/professor/secao', [ProfessorController::class, 'section']],
     ['POST', '/admin/turmas/criterio-etario', [AdminController::class, 'changeClassAgeCriterion']],
+    ['POST', '/admin/turmas/atestados', [AdminController::class, 'changeClassCertificateRule']],
+    ['POST', '/professor/turmas/atestados', [ProfessorController::class, 'changeClassCertificateRule']],
     ['POST', '/professor/turmas/criterio-etario', [ProfessorController::class, 'changeClassAgeCriterion']],
     ['GET', '/professor/minhas-turmas/filtro', [ProfessorController::class, 'classBrowser']],
     ['GET', '/professor/minhas-turmas/copiar', [ProfessorController::class, 'classCopyOptions']],
