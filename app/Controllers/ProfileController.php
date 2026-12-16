@@ -404,6 +404,7 @@ class ProfileController extends Controller
         }
 
         try {
+            \App\Services\DocumentUploadService::assertRequestSize();
             $modalData = $this->certificateService->saveConditionDocuments(
                 (int) ($_POST['person_id'] ?? 0),
                 (string) ($_POST['condition_slug'] ?? ''),
@@ -483,6 +484,7 @@ class ProfileController extends Controller
         }
 
         try {
+            \App\Services\DocumentUploadService::assertRequestSize();
             $modalData = $this->profileService->saveManagedHealthCertificates(
                 (int) ($_POST['person_id'] ?? 0),
                 $_POST,

@@ -57,11 +57,9 @@ class IdentityCorrectionService
                 throw new RuntimeException('Informe uma data de nascimento válida.');
             }
         }
-        $tmp = $file['tmp_name'] ?? '';
-        if (($file['error'] ?? null) !== UPLOAD_ERR_OK || !is_string($tmp) || !is_uploaded_file($tmp) ||
-            filesize($tmp) > 5 * 1024 * 1024) {
-            throw new RuntimeException('Envie uma imagem do documento com até 5 MB.');
-        }
+        DocumentUploadService::assertReceived($file, 'Selecione e envie a imagem do documento oficial. O arquivo é obrigatório para solicitar correção de CPF ou data de nascimento.');
+        $tmp = (string) $file['tmp_name'];
+        if (filesize($tmp) > 5 * 1024 * 1024) throw new RuntimeException('Envie uma imagem do documento com até 5 MB.');
         $image = @getimagesize($tmp);
         $mime = (new \finfo(FILEINFO_MIME_TYPE))->file($tmp);
         if (!$image || $image['mime'] !== $mime || !in_array($mime, self::IMAGE_TYPES, true)) {

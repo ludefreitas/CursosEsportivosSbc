@@ -81,5 +81,10 @@ $reservedStmt->execute([$classId]);
 if (array_map('intval', $reservedStmt->fetch(PDO::FETCH_NUM)) !== [10, 0, 8, 2, 0, 0, 0, 0, 4]) {
     throw new RuntimeException('A edição deve zerar as vagas gerais e respeitar a espera informada manualmente.');
 }
+$small=['vagas_totais'=>5,'vagas_geral'=>1,'vagas_pcd'=>2,'vagas_plm'=>1,'vagas_pvs'=>1]+$base;
+$smallResult=$service->createClass(8,$small);$stmt->execute([$smallResult['id']]);
+if(array_slice(array_map('intval',$stmt->fetch(PDO::FETCH_NUM)),0,5)!==[5,2,1,1,1])throw new RuntimeException('Persistir distribuição automática de total menor que 8.');
+$small['id']=$smallResult['id'];$small['vagas_geral']=0;$small['vagas_pcd']=3;$service->createClass(8,$small);$stmt->execute([$smallResult['id']]);
+if(array_slice(array_map('intval',$stmt->fetch(PDO::FETCH_NUM)),0,5)!==[5,2,1,1,1])throw new RuntimeException('Ignorar alterações indevidas das categorias mantendo a distribuição automática.');
 echo "Observação e vagas da turma: criação e edição verificadas em banco de teste.\n";
 }

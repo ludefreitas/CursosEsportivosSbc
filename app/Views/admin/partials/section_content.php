@@ -1174,14 +1174,7 @@ if (!isset($formatarStatusAgendamentoAdmin)) {
                         <label><span>Idade mínima</span><input type="number" name="idade_minima" min="0" max="120" value="0" required></label>
                         <label><span>Idade máxima</span><input type="number" name="idade_maxima" min="0" max="120" value="120" required></label>
                     </div>
-                    <div class="grid-two">
-                        <label><span>Vagas geral</span><input type="number" name="vagas_geral" min="0" value="0" required></label>
-                        <label><span>Vagas PCD</span><input type="number" name="vagas_pcd" min="0" value="0" required></label>
-                    </div>
-                    <div class="grid-two">
-                        <label><span>Vagas PVS</span><input type="number" name="vagas_pvs" min="0" value="0" required></label>
-                        <label><span>Vagas PLM</span><input type="number" name="vagas_plm" min="0" value="0" required></label>
-                    </div>
+                    <?php $slotIdPrefix = ''; require ROOT_PATH . '/app/Views/admin/partials/special_schedule_slot_fields.php'; ?>
                     <div class="grid-two">
                         <label>
                             <span>Espaço de treino</span>
@@ -1340,14 +1333,7 @@ if (!isset($formatarStatusAgendamentoAdmin)) {
                             <label><span>Idade mínima</span><input type="number" name="idade_minima" id="admin-special-schedule-age-min" min="0" max="120" required></label>
                             <label><span>Idade máxima</span><input type="number" name="idade_maxima" id="admin-special-schedule-age-max" min="0" max="120" required></label>
                         </div>
-                        <div class="grid-two">
-                            <label><span>Vagas geral</span><input type="number" name="vagas_geral" id="admin-special-schedule-vagas-geral" min="0" required></label>
-                            <label><span>Vagas PCD</span><input type="number" name="vagas_pcd" id="admin-special-schedule-vagas-pcd" min="0" required></label>
-                        </div>
-                        <div class="grid-two">
-                            <label><span>Vagas PVS</span><input type="number" name="vagas_pvs" id="admin-special-schedule-vagas-pvs" min="0" required></label>
-                            <label><span>Vagas PLM</span><input type="number" name="vagas_plm" id="admin-special-schedule-vagas-plm" min="0" required></label>
-                        </div>
+                        <?php $slotIdPrefix = 'admin-special-schedule-vagas-'; require ROOT_PATH . '/app/Views/admin/partials/special_schedule_slot_fields.php'; ?>
                         <div class="grid-two">
                             <label class="checkbox-line">
                                 <input type="checkbox" name="publicar_pagina_inicial" value="1" id="admin-special-schedule-home">

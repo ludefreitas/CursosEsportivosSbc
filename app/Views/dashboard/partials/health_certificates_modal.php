@@ -119,7 +119,7 @@ $serviceLocationOptions = $service_location_options ?? [];
                     <label class="dashboard-certificate-upload-highlight">
                         <span>Enviar novo PDF</span>
                         <input type="file" name="<?php echo e((string) ($certificate['slug'] ?? '')); ?>_arquivo" accept="application/pdf,.pdf">
-                        <small>Somente PDF. Se enviar um novo arquivo, o anterior desse tipo será substituído.</small>
+                        <small>O envio de um novo PDF é obrigatório para solicitar análise. O arquivo anterior desse tipo será substituído.</small>
                     </label>
                 </section>
             <?php } ?>

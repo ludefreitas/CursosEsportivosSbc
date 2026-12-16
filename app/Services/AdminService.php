@@ -3835,7 +3835,7 @@ class AdminService
             throw new RuntimeException('Horários especiais já encerrados ficam disponíveis somente para consulta e não podem ser editados.');
         }
 
-        $payload = $this->validateSpecialSchedulePayload($data, $files);
+        $payload = $this->validateSpecialSchedulePayload($data, $files, $existingSchedule);
         $space = null;
 
         if ((int) $payload['espaco_treino_id'] > 0) {
@@ -4026,16 +4026,7 @@ class AdminService
     private function validateWeeklySchedulePayload(array $data, array $existingSchedule = []): array
     {
         $reservedOnly = ($data['sem_vagas_gerais'] ?? null) === '1';
-        $slots = $reservedOnly
-            ? ReservedSlotAllocation::withoutGeneral($data)
-            : ReservedSlotAllocation::fromTotal($data['vagas_totais'] ?? null);
-        $existingSlots = array_map('intval', array_intersect_key($existingSchedule, $slots));
-        if (!$reservedOnly && !empty($existingSlots['vagas_geral'])
-            && $existingSlots['vagas_pcd'] === $existingSlots['vagas_plm']
-            && $existingSlots['vagas_plm'] === $existingSlots['vagas_pvs']
-            && array_sum($existingSlots) === array_sum($slots)) {
-            $slots = $existingSlots;
-        }
+        $slots = ReservedSlotAllocation::fromPayload($data, $existingSchedule);
         $payload = [
             'espaco_treino_id' => (int) ($data['espaco_treino_id'] ?? 0),
             'modalidade_id' => (int) ($data['modalidade_id'] ?? 0),
@@ -4152,8 +4143,9 @@ class AdminService
     /**
      * Valida o cadastro de um evento sazonal/informativo da agenda.
      */
-    private function validateSpecialSchedulePayload(array $data, array $files = []): array
+    private function validateSpecialSchedulePayload(array $data, array $files = [], array $existingSchedule = []): array
     {
+        $slots = ReservedSlotAllocation::fromPayload($data, $existingSchedule);
         $payload = [
             'local_treino_id' => (int) ($data['local_treino_id'] ?? 0),
             'espaco_treino_id' => (int) ($data['espaco_treino_id'] ?? 0),
@@ -4164,10 +4156,10 @@ class AdminService
             'data_fim' => trim((string) ($data['data_fim'] ?? '')),
             'idade_minima' => (int) ($data['idade_minima'] ?? 0),
             'idade_maxima' => (int) ($data['idade_maxima'] ?? 120),
-            'vagas_geral' => (int) ($data['vagas_geral'] ?? 0),
-            'vagas_pcd' => (int) ($data['vagas_pcd'] ?? 0),
-            'vagas_plm' => (int) ($data['vagas_plm'] ?? 0),
-            'vagas_pvs' => (int) ($data['vagas_pvs'] ?? 0),
+            'vagas_geral' => $slots['vagas_geral'],
+            'vagas_pcd' => $slots['vagas_pcd'],
+            'vagas_plm' => $slots['vagas_plm'],
+            'vagas_pvs' => $slots['vagas_pvs'],
             'data_publicacao_inicio' => trim((string) ($data['data_publicacao_inicio'] ?? '')),
             'data_publicacao_fim' => trim((string) ($data['data_publicacao_fim'] ?? '')),
             'publicar_pagina_inicial' => (int) ($data['publicar_pagina_inicial'] ?? 0) === 1 ? 1 : 0,

@@ -13,7 +13,7 @@
             <label>
                 <span data-identity-correction-document></span>
                 <input type="file" name="documento" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp" required>
-                <small class="muted">Envie uma foto do documento oficial com foto. A data de nascimento e o número do CPF devem estar legíveis. Formatos aceitos: JPEG, PNG, WebP, GIF e BMP. Limite de 5 MB.</small>
+                <small class="muted">O arquivo é obrigatório para enviar a solicitação. Envie uma foto do documento oficial com foto. A data de nascimento e o número do CPF devem estar legíveis. Formatos aceitos: JPEG, PNG, WebP, GIF e BMP. Limite de 5 MB.</small>
             </label>
             <p class="muted">A correção poderá ser feita em até três dias úteis. A equipe analisará o documento enviado.</p>
             <p class="alert-inline hidden" role="alert" data-identity-correction-error></p>

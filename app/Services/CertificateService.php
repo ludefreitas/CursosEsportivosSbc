@@ -94,7 +94,7 @@ class CertificateService
         $normalizedFiles = $this->normalizeUploadedFiles($files);
 
         if ($normalizedFiles === []) {
-            throw new RuntimeException('Selecione ao menos um arquivo PDF para enviar.');
+            throw new RuntimeException('Selecione e envie ao menos um arquivo PDF. O documento é obrigatório para enviar a condição para análise.');
         }
 
         $validatedFiles = $this->validatePdfFiles($normalizedFiles);
@@ -514,17 +514,8 @@ class CertificateService
         ];
 
         foreach ($files as $file) {
-            $error = (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE);
-
-            if ($error !== UPLOAD_ERR_OK) {
-                throw new RuntimeException('Um dos arquivos enviados apresentou erro e não pode ser processado.');
-            }
-
-            $tmpName = (string) ($file['tmp_name'] ?? '');
-
-            if ($tmpName === '' || !is_uploaded_file($tmpName)) {
-                throw new RuntimeException('Não foi possível validar um dos arquivos enviados.');
-            }
+            DocumentUploadService::assertReceived($file, 'Envie ao menos um PDF. O documento é obrigatório para análise da condição.');
+            $tmpName = (string) $file['tmp_name'];
 
             $mime = (string) $finfo->file($tmpName);
             $extension = strtolower(pathinfo((string) ($file['name'] ?? ''), PATHINFO_EXTENSION));

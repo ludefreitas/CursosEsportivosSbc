@@ -446,6 +446,38 @@
             return { mensagem, redirectUrl };
         },
 
+        orientacaoArquivoLocal: function () {
+            return 'Baixe o arquivo e salve-o no dispositivo (por exemplo, na pasta Downloads) antes de enviar. Não selecione um arquivo disponível somente na nuvem, como Google Drive, iCloud ou OneDrive.';
+        },
+
+        extrairMensagemErroUpload: function (xhr) {
+            const result = App.core.extrairMensagemErroAjax(xhr);
+            const status = Number(xhr && xhr.status);
+            if (/não foi possível concluir a operação agora/i.test(result.mensagem) || status === 0 || status === 408 || status === 413 || status >= 500) {
+                result.mensagem += '\n\n' + App.core.orientacaoArquivoLocal()
+                    + '\n\nOutras possíveis causas: conexão instável ou envio interrompido, arquivo vazio ou corrompido, formato não aceito, tamanho acima do limite, sessão expirada, falha interna ou indisponibilidade do servidor. Confira o formato e o tamanho permitidos, verifique sua conexão e tente novamente. Se persistir, informe à equipe o horário e a operação realizada.';
+            }
+            return result;
+        },
+
+        verificarArquivosEnvio: async function (files, requiredMessage) {
+            const list = Array.from(files || []);
+            if (!list.length) return requiredMessage || 'Selecione e envie o arquivo. O documento é obrigatório para análise.';
+            for (const file of list) {
+                if (!file || !file.size) return 'O arquivo selecionado está vazio ou indisponível para leitura. ' + App.core.orientacaoArquivoLocal();
+                try {
+                    const sample = file.slice(0, 1);
+                    const buffer = typeof sample.arrayBuffer === 'function' ? await sample.arrayBuffer() : await new Promise(function (resolve, reject) {
+                        const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = reject; reader.readAsArrayBuffer(sample);
+                    });
+                    if (!buffer.byteLength) throw new Error('Arquivo vazio');
+                } catch (error) {
+                    return 'Não foi possível ler o arquivo selecionado. ' + App.core.orientacaoArquivoLocal();
+                }
+            }
+            return '';
+        },
+
         validarCampoInline: function (field, forceMessage) {
             if (App.dateEntry?.isProxy(field)) return true;
             const $field = $(field);
@@ -560,7 +592,7 @@
                     'responsavel1_cpf',
                     'responsavel2_cpf',
                     'new_responsible_cpf'
-                ].indexOf(name) >= 0) {
+                ].indexOf(name) >= 0 || $field.is('[data-identity-correction-cpf="1"]')) {
                     if (!App.core.cpfValido(digits)) {
                         message = 'Informe um CPF válido com 11 dígitos.';
                     }
@@ -2208,7 +2240,7 @@
         init: function () {
             App.core.iniciarValidacaoFormularios();
             App.core.iniciarBalaoCpfLoginHeader();
-            App.core.mascararCpf('input[name="cpf"], input[name="parent1_cpf"], input[name="parent2_cpf"], input[name="responsavel1_cpf"], input[name="responsavel2_cpf"], input[name="new_responsible_cpf"]');
+            App.core.mascararCpf('input[name="cpf"], input[name="parent1_cpf"], input[name="parent2_cpf"], input[name="responsavel1_cpf"], input[name="responsavel2_cpf"], input[name="new_responsible_cpf"], input[data-identity-correction-cpf="1"]');
             App.core.mascararTelefone('input[name="phone_whatsapp"], input[name="emergency_contact_phone"]');
             App.core.mascararCep('input[name="zip_code"], input[name="cep"], input[name="cep_inicio"], input[name="cep_fim"]');
             App.core.mascararCodigoCid('input[data-cid-code="1"]');

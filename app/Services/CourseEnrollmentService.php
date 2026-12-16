@@ -1015,7 +1015,7 @@ class CourseEnrollmentService
             }
             $total = array_sum($slots);
         } elseif ($id <= 0 || array_key_exists('vagas_totais', $data)) {
-            $slots = ReservedSlotAllocation::fromTotal($data['vagas_totais'] ?? null);
+            $slots = ReservedSlotAllocation::fromPayload($data);
             $total = array_sum($slots);
         }
         $pdo = Database::connection();

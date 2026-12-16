@@ -168,7 +168,7 @@ $conditions = $conditions ?? [];
                         <label class="dashboard-certificate-upload-highlight">
                             <span>Arquivos PDF da condição <button type="button" class="field-help-button" aria-label="Ajuda sobre arquivos PDF" data-field-help-message="Selecione um ou mais documentos em formato PDF que comprovem a condição. Ao atualizar, os arquivos atuais serão substituídos pelos PDFs escolhidos neste envio.">?</button></span>
                             <input type="file" name="documents[]" accept="application/pdf,.pdf" multiple required>
-                            <small>Você pode selecionar mais de um arquivo em PDF neste envio.</small>
+                            <small>O documento é obrigatório para enviar a condição para análise. Você pode selecionar mais de um PDF.</small>
                             <small>Todos os arquivos atuais desta condição serão substituidos pelos PDFs selecionados agora.</small>
                         </label>
 

@@ -440,41 +440,64 @@
         return total;
     }
 
-    function distributeClassSlots($form) {
+    function validateSmallClassSlots($form) {
+        const input = $form.find('[name="vagas_totais"]').get(0);
+        if (!input || input.disabled || !(input.valueAsNumber < 8)) return;
+        input.setCustomValidity('');
+        const total = input.valueAsNumber;
+        if (total < 3) { input.setCustomValidity('Informe pelo menos 3 vagas para manter uma vaga para PCD, PLM e PVS.'); return; }
+        let sum = 0, valid = true;
+        slotCategories.forEach(function (category) {
+            const field = $form.find('[name="vagas_' + category + '"]').get(0);
+            if (!field || !field.validity.valid) { valid = false; return; }
+            sum += field.valueAsNumber;
+        });
+        if (!valid || sum !== total) input.setCustomValidity('A soma das vagas gerais, PCD, PLM e PVS deve ser igual ao total informado, com no mínimo 1 vaga em cada condição especial.');
+    }
+
+    function distributeClassSlots($form, showLowAlert = true) {
         const input = $form.find('[name="vagas_totais"]').get(0);
         if (!input) return;
-        const $suggestion = $form.find('[data-slot-suggestion]');
         input.setCustomValidity('');
-        $suggestion.remove();
+        $form.find('[data-slot-suggestion], [data-slot-low-total]').remove();
         if (input.disabled) return;
         const total = input.valueAsNumber;
+        const lowTotal = Number.isInteger(total) && total >= 0 && total < 8;
+        const original = $form.data('original-class-slots');
+        slotCategories.forEach(function (category) {
+            const $field = $form.find('[name="vagas_' + category + '"]');
+            $field.prop({ readonly: true, required: lowTotal }).attr({ min: lowTotal && category !== 'geral' ? 1 : 0, max: 2147483647 });
+            if ($field.length) $field[0].setCustomValidity('');
+        });
+        if (lowTotal) {
+            slotCategories.forEach(function (category) {
+                const value = category === 'geral' ? Math.max(0, total - 3) : 1;
+                $form.find('[name="vagas_' + category + '"]').val(String(value));
+            });
+            if (showLowAlert) $(input).closest('label').after($('<div>', { 'data-slot-low-total': '', class: 'form-notice', role: 'alert', text: 'Total menor que 8: a distribuição é automática e não pode ser alterada. Será reservada 1 vaga para PCD, 1 para PLM e 1 para PVS; o restante será destinado às vagas gerais. São necessárias no mínimo 3 vagas.' }));
+            validateSmallClassSlots($form);
+            updateClassWaitlistSuggestion($form);
+            return;
+        }
+        if (original && original.preserve && total === original.total) {
+            slotCategories.forEach(category => $form.find('[name="vagas_' + category + '"]').val(original.values[category]));
+            return;
+        }
         const remainder = total % 10;
         if (input.validity.valid && remainder >= 3 && remainder <= 7) {
-            const lower = total - remainder + 2;
-            const upper = lower + 6;
-                    const message = 'PCD, PLM e PVS devem ter a mesma quantidade. Selecione um dos totais sugeridos.';
-            const $options = $('<div>', { 'data-slot-suggestion': '', class: 'stack-form' })
-                .append($('<small>', { role: 'status', text: message }));
+            const lower = total - remainder + 2, upper = lower + 6;
+            const $options = $('<div>', { 'data-slot-suggestion': '', class: 'stack-form' }).append($('<small>', { role: 'status', text: 'PCD, PLM e PVS devem ter a mesma quantidade. Selecione um dos totais sugeridos.' }));
             const $buttons = $('<div>', { class: 'slot-suggestion-actions' }).appendTo($options);
             [lower, upper].filter(value => value <= Number(input.max)).forEach(function (value) {
-                        const label = value < total ? 'Total inferior' : 'Total superior';
-                        $('<button>', { type: 'button', class: 'btn btn-secondary', text: 'Usar ' + value + ' vagas', 'aria-label': label + ' de ' + value + ' vagas' })
-                    .on('click', function () {
-                        $(input).val(String(value)).trigger('input').trigger('focus');
-                    }).appendTo($buttons);
+                $('<button>', { type: 'button', class: 'btn btn-secondary', text: 'Usar ' + value + ' vagas', 'aria-label': (value < total ? 'Total inferior' : 'Total superior') + ' de ' + value + ' vagas' }).on('click', function () { $(input).val(String(value)).trigger('input').trigger('focus'); }).appendTo($buttons);
             });
             $(input).closest('label').after($options);
-            input.setCustomValidity(upper <= Number(input.max)
-                ? 'Informe ' + lower + ' ou ' + upper + ' vagas para manter as três cotas iguais.'
-                : 'Informe ' + lower + ' vagas para manter as três cotas iguais.');
+            input.setCustomValidity(upper <= Number(input.max) ? 'Informe ' + lower + ' ou ' + upper + ' vagas para manter as três cotas iguais.' : 'Informe ' + lower + ' vagas para manter as três cotas iguais.');
         }
         const valid = input.validity.valid;
-        const original = $form.data('original-class-slots');
         const reserved = Math.floor(total / 10) + Number(remainder >= 8);
         slotCategories.forEach(function (category) {
-            const count = category === 'geral' ? total - 3 * reserved : reserved;
-            const value = original && original.preserve && total === original.total ? original.values[category] : count;
-            $form.find('[name="vagas_' + category + '"]').val(valid ? String(value) : '');
+            $form.find('[name="vagas_' + category + '"]').val(valid ? String(category === 'geral' ? total - 3 * reserved : reserved) : '');
         });
         if (valid) updateClassWaitlistSuggestion($form);
     }
@@ -491,12 +514,12 @@
         $form.find('[name="vagas_geral"]').prop('readonly', true);
         $form.find('[name="vagas_pcd"], [name="vagas_plm"], [name="vagas_pvs"]')
             .prop({ readonly: !reservedOnly, required: reservedOnly })
-            .attr('max', 2147483647);
+            .attr({ min: 0, max: 2147483647 });
         $form.find('[data-class-standard-waitlist-help]').toggleClass('hidden', reservedOnly);
         $form.find('[data-class-reserved-waitlist-help]').toggleClass('hidden', !reservedOnly);
         if (reservedOnly) {
             $total.get(0).setCustomValidity('');
-            $form.find('[data-slot-suggestion]').remove();
+            $form.find('[data-slot-suggestion], [data-slot-low-total]').remove();
             $total.val('');
             $form.find('[name="vagas_geral"], [name="vagas_espera_geral"]').val('0');
         }
@@ -524,11 +547,13 @@
             const values = Object.fromEntries(slotCategories.map(category => [
                 category, $form.find('[name="vagas_' + category + '"]').val()
             ]));
-            const preserve = !reservedOnly && values.pcd === values.plm && values.plm === values.pvs;
+            const total = updateClassTotalSlots($form);
+            const lowValid = total >= 3 && total < 8 && Number(values.geral) === total - 3 && ['pcd','plm','pvs'].every(category => Number(values[category]) === 1);
+            const preserve = !reservedOnly && (lowValid || (total >= 8 && ($form.is('#admin-special-schedule-form') || (values.pcd === values.plm && values.plm === values.pvs))));
             $form.data('original-class-slots', { total: updateClassTotalSlots($form), values, preserve });
         }
         setClassSlotMode($form, reservedOnly);
-        if (!reservedOnly) distributeClassSlots($form);
+        if (!reservedOnly) distributeClassSlots($form, false);
     }
 
     App.admin = Object.assign(App.admin || {}, {
@@ -2961,8 +2986,8 @@
                 idade_maxima: 'Define a maior idade permitida na data de cada ocorrência do horário semanal. No critério por ano, ano inicial de nascimento = ano da ocorrência menos idade máxima. Consulte a ajuda do critério da faixa etária para o exemplo completo.',
                 regra_atestado_clinico: 'A regra global é o comportamento padrão do sistema quando este horário não possui uma regra própria. Para o atestado clínico, a regra global exige um atestado válido em todos os horários. Selecione Exigir ou Dispensar para substituir esse padrão somente neste horário.',
                 regra_atestado_dermatologico: 'A regra global é o comportamento padrão do sistema quando este horário não possui uma regra própria. Para o atestado dermatológico, a regra global exige um atestado válido nas modalidades aquáticas e o dispensa nas modalidades terrestres. Selecione Exigir ou Dispensar para substituir esse padrão somente neste horário.',
-                vagas_geral: 'Define a quantidade de vagas destinadas ao público geral em cada ocorrência deste horário.',
-                vagas_totais: 'A distribuição automática usa 70% para vagas gerais e 10% para cada cota, com arredondamento. PCD, PLM e PVS devem ficar com a mesma quantidade.',
+                vagas_geral: 'Define as vagas do público geral em cada ocorrência. Para totais de 3 a 7, o sistema reserva 1 vaga para cada condição especial e destina o restante às vagas gerais, sem edição manual.',
+                vagas_totais: 'Para totais a partir de 8, a distribuição automática usa 70% para vagas gerais e 10% para cada cota, com arredondamento. Para totais de 3 a 7, o sistema reserva 1 vaga para PCD, 1 para PLM e 1 para PVS e destina o restante às vagas gerais. Esses campos não podem ser alterados. Na distribuição automática, PCD, PLM e PVS ficam com a mesma quantidade.',
                 vagas_pcd: 'Define a quantidade de vagas destinadas a pessoas com deficiência (PCD) em cada ocorrência.',
                 vagas_plm: 'Define a quantidade de vagas destinadas a pessoas com limitação de mobilidade (PLM) em cada ocorrência.',
                 vagas_pvs: 'Define a quantidade de vagas destinadas a pessoas em vulnerabilidade social (PVS) em cada ocorrência.',
@@ -3368,6 +3393,7 @@
                 const $submitButton = $editForm.find('button[type="submit"]').first();
                 distributeClassSlots($editForm);
                 if (!$editForm[0].reportValidity()) return;
+                if (!$editForm[0].reportValidity()) return;
                 const formData = new FormData($editForm[0]);
 
                 $submitButton.prop('disabled', true);
@@ -3487,10 +3513,11 @@
                 criterio_faixa_etaria: 'A referência é a data de início da atividade especial, não o período de inscrição nem a data de criação. Na idade exata, considera os anos completos nessa data. No critério por ano de nascimento, ignora dia e mês: ano inicial = ano de início da atividade menos idade máxima; ano final = ano de início da atividade menos idade mínima. Exemplo: atividade com início em 2027, de 7 a 8 anos, aceita nascidos entre 2019 e 2020. Se o início mudar para outro ano, os anos aceitos serão recalculados.',
                 idade_minima: 'Menor idade permitida para participar. Não pode ser maior que a idade máxima. A referência é a data de início da atividade especial, não o período de inscrição nem a data de criação. Na idade exata, considera os anos completos nessa data. No critério por ano de nascimento, ignora dia e mês: ano inicial = ano de início da atividade menos idade máxima; ano final = ano de início da atividade menos idade mínima. Exemplo: atividade com início em 2027, de 7 a 8 anos, aceita nascidos entre 2019 e 2020. Se o início mudar para outro ano, os anos aceitos serão recalculados.',
                 idade_maxima: 'Maior idade permitida para participar. Não pode ser menor que a idade mínima. A referência é a data de início da atividade especial, não o período de inscrição nem a data de criação. Na idade exata, considera os anos completos nessa data. No critério por ano de nascimento, ignora dia e mês: ano inicial = ano de início da atividade menos idade máxima; ano final = ano de início da atividade menos idade mínima. Exemplo: atividade com início em 2027, de 7 a 8 anos, aceita nascidos entre 2019 e 2020. Se o início mudar para outro ano, os anos aceitos serão recalculados.',
-                vagas_geral: 'Quantidade de vagas para o público geral. A soma de todas as categorias deve ter pelo menos uma vaga.',
-                vagas_pcd: 'Quantidade de vagas para pessoas com deficiência (PCD). Informe zero quando não houver vagas nesta categoria.',
-                vagas_pvs: 'Quantidade de vagas para pessoas em situação de vulnerabilidade social (PVS). Informe zero quando não houver vagas nesta categoria.',
-                vagas_plm: 'Quantidade de vagas da categoria PLM. Informe zero quando não houver vagas nesta categoria.',
+                vagas_totais: 'A partir de 8 vagas, utiliza a mesma distribuição automática das turmas e dos horários semanais. Para totais de 3 a 7, a distribuição é automática: 1 vaga para PCD, 1 para PLM, 1 para PVS e o restante para vagas gerais, sem edição das categorias.',
+                vagas_geral: 'Calculada automaticamente a partir do total. Para totais de 3 a 7, recebe automaticamente o restante após reservar 1 vaga para cada condição especial, sem edição manual.',
+                vagas_pcd: 'Quantidade de vagas para pessoas com deficiência (PCD). Para totais de 3 a 7, o sistema reserva 1 vaga nesta categoria, sem edição manual.',
+                vagas_pvs: 'Quantidade de vagas para pessoas em situação de vulnerabilidade social (PVS). Para totais de 3 a 7, o sistema reserva 1 vaga nesta categoria, sem edição manual.',
+                vagas_plm: 'Quantidade de vagas da categoria PLM. Para totais de 3 a 7, o sistema reserva 1 vaga nesta categoria, sem edição manual.',
                 espaco_treino_id: 'Opcional. Vincula a atividade a um espaço cadastrado e identifica seu local de treino. Sem seleção, o horário especial fica sem esse vínculo.',
                 modalidade_id: 'Opcional. Vincula a atividade a uma modalidade cadastrada e permite encontrá-la pelo filtro da modalidade.',
                 publicar_pagina_inicial: 'Opcional. Marque para divulgar também na página inicial enquanto o horário estiver ativo e dentro do período de inscrições.',
@@ -3596,6 +3623,7 @@
             function openCreateModal() {
                 const $modal = getCreateModal();
                 if ($modal.length === 0) return;
+                initializeSlotFields($('#admin-special-schedule-create-form'));
                 $modal.removeClass('hidden').attr('aria-hidden', 'false');
                 window.setTimeout(function () {
                     $modal.find('input, textarea, select').filter(':visible').first().trigger('focus');
@@ -3624,6 +3652,7 @@
                 setValue('#admin-special-schedule-vagas-pcd', eventData.vagas_pcd);
                 setValue('#admin-special-schedule-vagas-pvs', eventData.vagas_pvs);
                 setValue('#admin-special-schedule-vagas-plm', eventData.vagas_plm);
+                initializeSlotFields(getForm(), eventData);
                 setValue('#admin-special-schedule-space', eventData.espaco_treino_id || '');
                 setValue('#admin-special-schedule-modality', eventData.modalidade_id || '');
                 setValue('#admin-special-schedule-image-url', eventData.imagem_url || '');
@@ -3692,6 +3721,7 @@
                 event.preventDefault();
                 const $form = $(this);
                 const $button = $form.find('button[type="submit"]').first();
+                if (!$form[0].reportValidity()) return;
                 const formData = new FormData($form[0]);
                 $button.prop('disabled', true);
 
@@ -6828,8 +6858,16 @@
         },
 
         iniciarGerenciamentoTemporadasTurmas: function () {
-            $(document).on('input change', 'form [name="vagas_totais"]', function () {
-                distributeClassSlots($(this).closest('form'));
+            $(document).on('input change', 'form [name="vagas_totais"]', function (event) {
+                const $form = $(this).closest('form');
+                if (event.type === 'change' && $form.data('last-slot-total') === this.value) return;
+                $form.data('last-slot-total', this.value);
+                distributeClassSlots($form);
+            });
+            $(document).on('input change', 'form [name="vagas_geral"], form [name="vagas_pcd"], form [name="vagas_plm"], form [name="vagas_pvs"]', function () {
+                const $form = $(this).closest('form');
+                validateSmallClassSlots($form);
+                if (!$form.find('[name="sem_vagas_gerais"]').is(':checked')) updateClassWaitlistSuggestion($form);
             });
             $(document).on('change', 'form [name="sem_vagas_gerais"]', function () {
                 const $form = $(this).closest('form');
@@ -7336,7 +7374,7 @@
                     regra_atestado_dermatologico: 'Seguir regra global exige atestado dermatológico válido apenas nas modalidades aquáticas. Exigir nesta turma torna o atestado dermatológico válido obrigatório para a inscrição, inclusive em modalidades terrestres. Dispensar nesta turma permite a inscrição sem esse atestado, inclusive em modalidades aquáticas.',
                     exigir_token_inscricao: 'Quando ativado, a inscrição nesta turma só é permitida para pessoas que tenham um token válido vinculado ao próprio CPF.',
                     sexo: 'Defina se a turma aceita todos os sexos ou se possui uma restrição específica.',
-                    vagas_geral: 'Ao informar ou alterar o total, 70% das vagas são destinadas ao público geral.',
+                    vagas_geral: 'Para totais a partir de 8, as vagas gerais são calculadas automaticamente. Para totais de 3 a 7, o sistema reserva 1 vaga para cada condição especial e destina o restante às vagas gerais, sem edição manual.',
                     vagas_pcd: 'Ao informar ou alterar o total, 10% das vagas são destinadas a Pessoas com Deficiência (PCD).',
                     vagas_plm: 'Ao informar ou alterar o total, 10% das vagas são destinadas a Pessoas com Laudo Médico de Doença (PLM).',
                     vagas_pvs: 'Ao informar ou alterar o total, 10% das vagas são destinadas a Pessoas em Vulnerabilidade Social (PVS).',
@@ -7344,7 +7382,7 @@
                     vagas_espera_pcd: 'Informe o limite da lista de espera destinado a Pessoas com Deficiência (PCD).',
                     vagas_espera_plm: 'Informe o limite da lista de espera destinado a Pessoas com Laudo Médico de Doença.',
                     vagas_espera_pvs: 'Informe o limite da lista de espera destinado a Pessoas em Vulnerabilidade Social.',
-                    vagas_totais: 'A distribuição automática usa 70% para vagas gerais e 10% para cada cota, com arredondamento. PCD, PLM e PVS devem ficar com a mesma quantidade. A lista de espera é editada à parte.'
+                    vagas_totais: 'Para totais a partir de 8, a distribuição automática usa 70% para vagas gerais e 10% para cada cota, com arredondamento. Para totais de 3 a 7, o sistema reserva 1 vaga para PCD, 1 para PLM e 1 para PVS e destina o restante às vagas gerais. Esses campos não podem ser alterados. Na distribuição automática, PCD, PLM e PVS ficam com a mesma quantidade. A lista de espera é editada à parte.'
                 };
                 Object.keys(help).forEach(function (name) {
                     const $field = $form.find('[name="' + name + '"]').first();
@@ -8452,7 +8490,7 @@
                     if ($observation.length) payload.set('observacao', String($observation.val() == null ? '' : $observation.val()));
                     const total = $form.find('[name="vagas_totais"]').get(0);
                     const original = $form.data('original-class-slots');
-                    if (total.disabled || (original && original.preserve && total.valueAsNumber === original.total)) {
+                    if (total.disabled || (original && original.preserve && total.valueAsNumber === original.total && slotCategories.every(category => Number($form.find('[name="vagas_' + category + '"]').val()) === Number(original.values[category])))) {
                         payload.delete('vagas_totais');
                     } else if (total.validity.valid) {
                         payload.set('vagas_totais', String(total.valueAsNumber));

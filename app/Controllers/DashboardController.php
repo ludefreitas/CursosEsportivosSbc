@@ -22,6 +22,7 @@ class DashboardController extends Controller
 
         $service = new \App\Services\IdentityCorrectionService();
         try {
+            \App\Services\DocumentUploadService::assertRequestSize();
             \App\Services\IdentityCorrectionService::assertToken($_POST);
             $service->submit((int) Auth::id(), $_POST, $_FILES['documento'] ?? []);
             if ($this->isAjaxRequest()) {

@@ -38,7 +38,13 @@
                 input.type = isCpf ? 'text' : 'date';
                 input.inputMode = isCpf ? 'numeric' : '';
                 input.placeholder = isCpf ? '000.000.000-00' : '';
-                input.maxLength = 14;
+                if (isCpf) {
+                    input.maxLength = 14;
+                    input.setAttribute('data-identity-correction-cpf', '1');
+                } else {
+                    input.removeAttribute('maxlength');
+                    input.removeAttribute('data-identity-correction-cpf');
+                }
                 $modal.find('#identity-correction-title').text('Corrigir ' + label + ' de ' + name);
                 $modal.find('[data-identity-correction-field]').text(isCpf ? 'CPF correto' : 'Data de nascimento correta');
                 $modal.find('[data-identity-correction-document]').text('Foto do documento oficial de ' + name);
@@ -56,7 +62,7 @@
                 if ($modal.find('[type="submit"]').prop('disabled')) return;
                 closeIdentityCorrection($modal);
             });
-            $(document).on('submit', '#identity-correction-modal form', function (event) {
+            $(document).on('submit', '#identity-correction-modal form', async function (event) {
                 event.preventDefault();
                 const form = this;
                 const $form = $(form);
@@ -64,7 +70,14 @@
                 const $error = $form.find('[data-identity-correction-error]');
                 if ($button.prop('disabled')) return;
                 $error.addClass('hidden').empty();
+                if (form.elements.campo?.value === 'cpf' && !App.core.cpfValido(form.elements.valor.value)) {
+                    App.core.validarCampoInline(form.elements.valor, true);
+                    form.elements.valor.focus();
+                    return;
+                }
                 $button.prop('disabled', true);
+                const uploadError = await App.core.verificarArquivosEnvio($form.find('[name="documento"]')[0]?.files, 'Selecione a imagem do documento oficial. O arquivo é obrigatório para solicitar correção de CPF ou data de nascimento.');
+                if (uploadError) { $error.text(uploadError).removeClass('hidden'); $button.prop('disabled', false); return; }
                 $.ajax({
                     url: form.action,
                     method: 'POST',
@@ -73,12 +86,15 @@
                     contentType: false,
                     dataType: 'json'
                 }).done(function (response) {
+                    if (!response || response.success === false || typeof response.status_html !== 'string') {
+                        $error.text(App.core.extrairMensagemErroUpload({ status: 200, responseJSON: response || {} }).mensagem).removeClass('hidden'); return;
+                    }
                     $('#identity-correction-status-region').html(response.status_html);
                     form.reset();
                     closeIdentityCorrection($('#identity-correction-modal'));
                     App.core.abrirPopup('sucesso', response.message);
                 }).fail(function (xhr) {
-                    $error.text(App.core.extrairMensagemErroAjax(xhr).mensagem).removeClass('hidden');
+                    $error.text(App.core.extrairMensagemErroUpload(xhr).mensagem).removeClass('hidden');
                 }).always(function () {
                     $button.prop('disabled', false);
                 });
@@ -426,6 +442,7 @@
 
                 $content.find('.dashboard-certificate-card.is-targeted').removeClass('is-targeted');
                 $target.addClass('is-targeted');
+                $target.find('input[type="file"]').prop('required', true);
 
                 const targetElement = $target.get(0);
                 if (targetElement && typeof targetElement.scrollIntoView === 'function') {
@@ -535,6 +552,8 @@
                 const personName = String($guidance.data('personName') || '').trim();
 
                 $cards.removeClass('is-targeted hidden');
+                $cards.find('input[type="file"]').prop('required', false);
+                $content.find('input[name="target_certificate_type"]').val(normalizedType);
 
                 if (!normalizedType) {
                     if ($title.length > 0) {
@@ -778,14 +797,18 @@
                 App.core.abrirPopup('informacao', $(this).attr('data-locked-message'));
             });
 
-            $(document).on('submit', '.dashboard-certificate-form', function (event) {
+            $(document).on('submit', '.dashboard-certificate-form', async function (event) {
                 event.preventDefault();
 
                 const $form = $(this);
                 const $submitButton = $form.find('button[type="submit"]').first();
-                const formData = new FormData($form[0]);
 
+                if ($form.data('upload-pending')) return;
+                $form.data('upload-pending', true);
                 $submitButton.prop('disabled', true);
+                const uploadError = await App.core.verificarArquivosEnvio($form.find('input[type="file"]').toArray().flatMap(input => Array.from(input.files || [])), 'Selecione ao menos um arquivo PDF. O documento é obrigatório para enviar a condição para análise.');
+                if (uploadError) { App.core.abrirPopup('erro', uploadError); $form.removeData('upload-pending'); $submitButton.prop('disabled', false); return; }
+                const formData = new FormData($form[0]);
 
                 $.ajax({
                     url: String($form.attr('action') || ''),
@@ -799,7 +822,7 @@
                     }
                 }).done(function (response) {
                     if (!response || response.success === false || !response.html) {
-                        App.core.abrirPopup('erro', String((response && response.message) || 'Não foi possível atualizar a documentação.'));
+                        App.core.abrirPopup('erro', App.core.extrairMensagemErroUpload({ status: 200, responseJSON: {message: String((response && response.message) || 'Não foi possível atualizar a documentação.')} }).mensagem);
                         return;
                     }
 
@@ -807,9 +830,10 @@
                     replaceHeaderAlerts(response.header_alerts_html || '');
                     App.core.abrirPopup('sucesso', String(response.message || 'Documentação atualizada com sucesso.'));
                 }).fail(function (xhr) {
-                    const erro = App.core.extrairMensagemErroAjax(xhr);
+                    const erro = App.core.extrairMensagemErroUpload(xhr);
                     App.core.abrirPopup('erro', erro.mensagem);
                 }).always(function () {
+                    $form.removeData('upload-pending');
                     $submitButton.prop('disabled', false);
                 });
             });
@@ -899,15 +923,19 @@
                 });
             });
 
-            $(document).on('submit', '.dashboard-health-certificate-form', function (event) {
+            $(document).on('submit', '.dashboard-health-certificate-form', async function (event) {
                 event.preventDefault();
 
                 const $form = $(this);
                 const $submitButton = $form.closest('.popup-card').find('button[type="submit"][form="dashboard-health-certificate-form"]').first();
-                const formData = new FormData($form[0]);
                 const targetCertificateType = String($form.find('input[name="target_certificate_type"]').val() || '').trim().toLowerCase();
 
+                if ($form.data('upload-pending')) return;
+                $form.data('upload-pending', true);
                 $submitButton.prop('disabled', true);
+                const uploadError = await App.core.verificarArquivosEnvio($form.find('input[type="file"]').toArray().filter(input => !targetCertificateType || input.name === targetCertificateType + '_arquivo').flatMap(input => Array.from(input.files || [])), 'Selecione o PDF do atestado que deseja atualizar. É obrigatório enviar um novo arquivo para solicitar a análise.');
+                if (uploadError) { App.core.abrirPopup('erro', uploadError); $form.removeData('upload-pending'); $submitButton.prop('disabled', false); return; }
+                const formData = new FormData($form[0]);
 
                 $.ajax({
                     url: String($form.attr('action') || ''),
@@ -921,7 +949,7 @@
                     }
                 }).done(function (response) {
                     if (!response || response.success === false || !response.html) {
-                        App.core.abrirPopup('erro', String((response && response.message) || 'Não foi possível atualizar os atestados.'));
+                        App.core.abrirPopup('erro', App.core.extrairMensagemErroUpload({ status: 200, responseJSON: {message: String((response && response.message) || 'Não foi possível atualizar os atestados.')} }).mensagem);
                         return;
                     }
 
@@ -936,9 +964,10 @@
                     });
                     App.core.abrirPopup('sucesso', String(response.message || 'Atestados atualizados com sucesso.'));
                 }).fail(function (xhr) {
-                    const erro = App.core.extrairMensagemErroAjax(xhr);
+                    const erro = App.core.extrairMensagemErroUpload(xhr);
                     App.core.abrirPopup('erro', erro.mensagem);
                 }).always(function () {
+                    $form.removeData('upload-pending');
                     $submitButton.prop('disabled', false);
                 });
             });

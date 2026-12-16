@@ -656,6 +656,15 @@ class ProfileService
      */
     public function saveManagedHealthCertificates(int $personId, array $data, array $files): array
     {
+        $target = trim(strtolower((string) ($data['target_certificate_type'] ?? '')));
+        if ($target !== '' && !isset(self::HEALTH_CERTIFICATE_TYPES[$target])) throw new RuntimeException('Selecione um tipo de atestado válido.');
+        $uploads = [];
+        foreach (self::HEALTH_CERTIFICATE_TYPES as $slug => $label) {
+            if ($target !== '' && $slug !== $target) continue;
+            $upload = $this->normalizeSingleUploadedFile($files[$slug . '_arquivo'] ?? null);
+            if ($upload !== null) $uploads[$slug] = $this->validatePdfFile($upload, $label);
+        }
+        if ($uploads === []) throw new RuntimeException('Selecione e envie o arquivo PDF do atestado. O arquivo é obrigatório para solicitar a análise, mesmo que já exista um atestado anterior.');
         $person = $this->getManagedDependent($personId);
         $pdo = Database::connection();
         $existingRecords = $this->loadHealthCertificatesIndexedByType((int) $person['id']);
@@ -667,8 +676,8 @@ class ProfileService
 
         try {
             foreach (self::HEALTH_CERTIFICATE_TYPES as $slug => $label) {
-                $file = $files[$slug . '_arquivo'] ?? null;
-                $normalized = $this->normalizeSingleUploadedFile($file);
+                if ($target !== '' && $slug !== $target) continue;
+                $normalized = $uploads[$slug] ?? null;
                 $issuedAt = trim((string) ($data[$slug . '_data_emissao'] ?? ''));
                 $crm = strtoupper(trim((string) ($data[$slug . '_crm_medico'] ?? '')));
                 $serviceLocation = trim((string) ($data[$slug . '_local_atendimento'] ?? ''));
@@ -708,39 +717,10 @@ class ProfileService
 
                 $updatedAnything = true;
 
-                if ($normalized === null && $existingRecord !== null) {
-                    $stmt = $pdo->prepare('
-                        UPDATE atestados_saude
-                        SET data_emissao = :data_emissao,
-                            data_emissao_validada = NULL,
-                            validade_meses = NULL,
-                            crm_medico = :crm_medico,
-                            local_atendimento = :local_atendimento,
-                            validade_certificado = NULL,
-                            status_validacao = "pendente",
-                            validado_por_conta_id = NULL,
-                            validado_em = NULL,
-                            observacoes = :observacoes,
-                            observacao_validacao = NULL,
-                            updated_at = NOW()
-                        WHERE id = :id
-                    ');
-                    $stmt->execute([
-                        ':data_emissao' => $issuedAt !== '' ? $issuedAt : null,
-                        ':crm_medico' => $crm !== '' ? $crm : null,
-                        ':local_atendimento' => $serviceLocation !== '' ? $serviceLocation : null,
-                        ':observacoes' => $notes !== '' ? $notes : null,
-                        ':id' => (int) $existingRecord['id'],
-                    ]);
-                    AuditLogService::record('atestado_saude.atualizado', 'atestados_saude', (int) $existingRecord['id'], [
-                        'antes' => $existingRecord,
-                        'pessoa_id' => (int) $person['id'],
-                        'tipo_atestado' => $slug,
-                    ]);
-                    continue;
+                if ($normalized === null) {
+                    throw new RuntimeException('Envie o arquivo PDF correspondente a cada atestado cujos dados foram alterados. Nenhum atestado será enviado para análise sem um novo arquivo.');
                 }
-
-                $validated = $this->validatePdfFile($normalized, $label);
+                $validated = $normalized;
 
                 $storageDirectory = $this->ensureHealthCertificateStorageDirectory((int) $person['id'], $slug);
                 $storedFileName = $this->buildStoredPdfFileName((string) $validated['name']);
@@ -848,7 +828,7 @@ class ProfileService
             }
 
             if (!$updatedAnything) {
-                throw new RuntimeException('Envie um PDF novo ou altere os dados declarados de ao menos um atestado.');
+                throw new RuntimeException('Envie um novo PDF para solicitar a análise do atestado.');
             }
 
             $pdo->commit();
@@ -1209,7 +1189,7 @@ class ProfileService
         }
 
         if ($error !== UPLOAD_ERR_OK) {
-            throw new RuntimeException('Um dos arquivos enviados apresentou erro e não pode ser processado.');
+            throw new RuntimeException(DocumentUploadService::errorMessage($error));
         }
 
         return $file;
@@ -1220,11 +1200,8 @@ class ProfileService
      */
     private function validatePdfFile(array $file, string $label): array
     {
-        $tmpName = (string) ($file['tmp_name'] ?? '');
-
-        if ($tmpName === '' || !is_uploaded_file($tmpName)) {
-            throw new RuntimeException('Não foi possível validar o arquivo de ' . strtolower($label) . '.');
-        }
+        DocumentUploadService::assertReceived($file, 'Selecione o PDF do atestado. O arquivo é obrigatório para análise.');
+        $tmpName = (string) $file['tmp_name'];
 
         $finfo = new \finfo(FILEINFO_MIME_TYPE);
         $mime = (string) $finfo->file($tmpName);
