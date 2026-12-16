@@ -177,7 +177,7 @@ class CourseEnrollmentService
             $class = array_merge($class, $window);
             $eligibility = $this->cpfClassEligibility($pdo, $person, $class, $requestedPublic);
             if (!$eligibility['eligible']) { continue; }
-            $seatPublic = $eligibility['age_exception'] !== null ? 'geral' : $requestedPublic;
+            $seatPublic = $requestedPublic;
             $class['cpf_vagas_disponiveis'] = $this->availableSeats($pdo, $class, $seatPublic);
             $class['cpf_vagas_espera_disponiveis'] = $this->availableWaitlistSeats($pdo, $class, $seatPublic);
             $class['cpf_publico_alvo'] = $requestedPublic;
@@ -1613,7 +1613,7 @@ class CourseEnrollmentService
                 $validatedPublic = $this->resolvePublic($pdo, (int) $person['id']);
                 $ageException = $this->classAgeExceptionUsed($person, $class, $validatedPublic);
                 $person['condicao_excecao_idade'] = $ageException;
-                $person['publico_alvo'] = $ageException !== null ? 'geral' : $validatedPublic;
+                $person['publico_alvo'] = $validatedPublic;
                 $reasons = [];
                 if ((int) ($person['cadastro_completo'] ?? 0) !== 1) $reasons[] = 'Cadastro incompleto';
                 if (empty($class['permite_inscricao'])) $reasons[] = 'Esta turma está com o status ' . mb_strtolower((string) $class['status_label'], 'UTF-8') . ' e não recebe inscrições neste momento';
@@ -1746,9 +1746,6 @@ class CourseEnrollmentService
             if (Auth::check() && !$isCpfFlow) {
                 $person = $this->findAuthorizedPerson($pdo, (int) $person['id']);
             }
-            if ($isCpfFlow) {
-                $this->validateRequestedCpfPublic($pdo, $person, (string) $requestedCpfPublic);
-            }
         }
 
         if (!$person || (int) ($person['cadastro_completo'] ?? 0) !== 1) {
@@ -1782,6 +1779,17 @@ class CourseEnrollmentService
                 $tokenLock->execute([':id' => (int) $token['id']]);
                 if (!$tokenLock->fetchColumn()) { throw new RuntimeException('Este token já foi utilizado, cancelado, excluído ou expirou.'); }
             }
+            // Revalida o cadastro atual antes de reservar vagas em qualquer um dos fluxos.
+            $personLock = $pdo->prepare('SELECT * FROM pessoas WHERE id=:id FOR UPDATE');
+            $personLock->execute([':id' => (int) $person['id']]);
+            $currentPerson = $personLock->fetch(PDO::FETCH_ASSOC);
+            if (!$currentPerson || (int) ($currentPerson['cadastro_completo'] ?? 0) !== 1
+                || ($isCpfFlow && normalize_cpf((string) $currentPerson['cpf']) !== $cpf)) {
+                throw new RuntimeException('O cadastro da pessoa foi alterado. Inicie novamente a inscrição.');
+            }
+            $person = $currentPerson;
+            if ($isCpfFlow) $this->validateRequestedCpfPublic($pdo, $person, (string) $requestedCpfPublic);
+
             $healthBlock = HealthCertificateRules::blockReason($pdo, (int) $person['id'], $class, 'dispensar', 'se inscrever nesta turma');
             if ($healthBlock !== null) {
                 throw new RuntimeException($healthBlock);
@@ -1802,7 +1810,7 @@ class CourseEnrollmentService
                 ? $requestedCpfPublic
                 : $this->resolvePublic($pdo, (int) $person['id']);
             $ageException = $token === null ? $this->classAgeExceptionUsed($person, $class, $validatedPublic) : null;
-            $publico = $ageException !== null ? 'geral' : $validatedPublic;
+            $publico = $validatedPublic;
             if ($token !== null) { $publico = (string) $token['publico_alvo']; }
             $this->validateAge($person, $class, $validatedPublic, $token !== null);
             if ($token === null) {
@@ -2573,7 +2581,14 @@ class CourseEnrollmentService
 
     private function validateRequestedCpfPublic(PDO $pdo, array $person, string $requestedPublic): void
     {
-        if ($requestedPublic === 'geral') { return; }
+        if ($requestedPublic === 'geral') {
+            foreach (['pcd', 'plm', 'pvs'] as $condition) {
+                if ((int) ($person['eh_' . $condition] ?? 0) === 1) {
+                    throw new RuntimeException('A condição selecionada não corresponde ao cadastro desta pessoa. Selecione sua condição cadastrada; a inscrição utiliza somente as vagas dessa condição.');
+                }
+            }
+            return;
+        }
         $field = 'eh_' . $requestedPublic;
         if ((int) ($person[$field] ?? 0) !== 1) {
             throw new RuntimeException('A condição selecionada não consta no cadastro desta pessoa.');
@@ -2631,7 +2646,7 @@ class CourseEnrollmentService
         if ((int) $duplicate->fetchColumn() > 0 || $this->classLevelBlockReason($pdo, $class, (int) $person['id']) !== '') {
             return ['eligible' => false, 'age_exception' => null];
         }
-        $seatPublic = $ageException !== null ? 'geral' : $requestedPublic;
+        $seatPublic = $requestedPublic;
         $hasCapacity = (!empty($class['cpf_periodo_inicial']) || (string) $class['status'] === 'processo_inicial')
             ? ($this->availableSeats($pdo, $class, $seatPublic) > 0 || $this->availableWaitlistSeats($pdo, $class, $seatPublic) > 0)
             : $this->availableWaitlistSeats($pdo, $class, $seatPublic) > 0;

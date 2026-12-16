@@ -571,7 +571,7 @@
                         $card.append($('<small>', { class: 'muted', text: App.core.formatBirthDateWithAge(person.data_nascimento) }));
                         if (person.condicao_excecao_idade) {
                             const conditionLabels = { pcd: 'PCD (Pessoa Com Deficiência)', plm: 'PLM (Pessoa com Laudo Médico de Doença)', pvs: 'PVS (Pessoa em situação de Vulnerabilidade Social)' };
-                            $card.append($('<small>', { class: 'home-course-person-exception', text: 'Esta inscrição será classificada como público geral e utilizará a exceção etária autorizada pela condição ' + String(conditionLabels[String(person.condicao_excecao_idade)] || String(person.condicao_excecao_idade).toUpperCase()) + '.' }));
+                            $card.append($('<small>', { class: 'home-course-person-exception', text: 'Esta inscrição utilizará as vagas da sua condição e a exceção etária autorizada para ' + String(conditionLabels[String(person.condicao_excecao_idade)] || String(person.condicao_excecao_idade).toUpperCase()) + '.' }));
                         }
                         if (blocked) $card.append($('<small>', { class: 'home-course-person-reason', text: String(person.motivo_bloqueio || (tokenContext && !selectedByToken ? 'Este convite é para a pessoa indicada.' : 'Pessoa não elegível para esta turma.')) }));
                         $personOptions.append($card);
@@ -617,7 +617,12 @@
                     + String(courseClass.nome || '')
                     + ' - ' + classSeasonLabel(courseClass)
                 );
-                $('#home-course-vacancies-content').empty().append($grid);
+                const $content = $('#home-course-vacancies-content').empty().append($grid);
+                if ($('#home-course-cpf-modal').is(':visible')) {
+                    const labels = { geral: 'Público geral', pcd: 'PCD', plm: 'PLM', pvs: 'PVS' };
+                    const condition = String((cpfFlow.options || {}).publico_alvo || cpfFlow.condition || 'geral');
+                    $content.append($('<p>', { class: 'form-notice', text: 'As vagas de todas as condições são exibidas apenas para consulta. Sua inscrição utilizará somente as vagas ou a lista de espera de ' + String(labels[condition] || condition) + ', conforme o cadastro validado.' }));
+                }
                 $('#home-course-vacancies-modal').removeClass('hidden').attr('aria-hidden', 'false');
             }
 

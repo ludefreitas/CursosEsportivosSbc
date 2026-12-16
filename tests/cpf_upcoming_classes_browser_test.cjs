@@ -37,7 +37,7 @@ const {chromium}=require('C:/Users/Aberto/.cache/codex-runtimes/codex-primary-ru
   await checkPeriods(cpf,'.home-cpf-calendar');
   await cpf.getByRole('button',{name:'Vagas',exact:true}).click();
   const vacancy=page.locator('#home-course-vacancies-modal');await vacancy.waitFor({state:'visible'});
-  assert((await vacancy.innerText()).includes('20 vagas'));assert.equal(await page.evaluate(()=>requests[0].data.turma_id),'7');
+  assert((await vacancy.innerText()).includes('20 vagas'));assert.equal(await vacancy.locator('.home-course-vacancies-grid article').count(),4);assert((await vacancy.innerText()).includes('somente as vagas ou a lista de espera de Público geral'));assert.equal(await page.evaluate(()=>requests[0].data.turma_id),'7');
   await vacancy.getByRole('button',{name:'Fechar',exact:true}).click();
   assert(await page.locator('#home-course-cpf-modal').isVisible());assert.equal(await page.evaluate(()=>cpfFlow.stage),'classes');assert.equal(await page.locator('#home-token-alert-modal').getAttribute('class'),'hidden');
   await page.evaluate(()=>{exampleClass.cpf_inscricao_aberta=true;exampleClass.status='processo_inicial';renderCpfClasses();});
