@@ -3,7 +3,7 @@
     let scheduled = false;
     function layout() {
         scheduled = false;
-        $('[data-age-filter], [data-certificate-filter], [data-class-status-browser] .admin-class-filter-block .class-timeline-options, [data-class-timeline] .admin-class-filter-block .class-timeline-options').each(function () {
+        $('[data-age-filter], [data-certificate-filter], [data-level-filter], [data-class-status-browser] .admin-class-filter-block .class-timeline-options, [data-class-timeline] .admin-class-filter-block .class-timeline-options').each(function () {
             const $options = $(this);
             if (!$options.parent().is('[data-compact-class-filter]')) {
                 $options.addClass('compact-class-filter-options').wrap('<div class="admin-class-filter-line" data-compact-class-filter></div>');

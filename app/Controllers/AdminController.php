@@ -107,7 +107,7 @@ class AdminController extends Controller
                 'temporadas',
                 'turmas',
                 'turmas-locais', 'turmas-professor',
-                'turmas-criterio-etario', 'turmas-atestados',
+                'turmas-criterio-etario', 'turmas-atestados', 'turmas-nivel',
                 'cronograma-turmas',
                 'status-turmas',
             ];
@@ -2349,6 +2349,25 @@ class AdminController extends Controller
      * Monta apenas os dados necessarios para a seção solicitada.
      */
 
+    public function changeClassLevels(): void
+    {
+        $user = $this->assertAdminAccess();
+        try {
+            if (empty($_SESSION['class_levels_csrf']) || !is_string($_POST['csrf'] ?? null)
+                || !hash_equals($_SESSION['class_levels_csrf'], $_POST['csrf'])) {
+                throw new \RuntimeException('Sessão inválida. Abra novamente a página de níveis.');
+            }
+            if (!is_string($_POST['niveis'] ?? null) || !is_string($_POST['niveis_anteriores'] ?? null)) {
+                throw new \RuntimeException('Informe os níveis da turma.');
+            }
+            $levels = (new \App\Services\ClassLevelService())->change(
+                (int) ($_POST['turma_id'] ?? 0), json_decode($_POST['niveis'], true, 512, JSON_THROW_ON_ERROR),
+                json_decode($_POST['niveis_anteriores'], true, 512, JSON_THROW_ON_ERROR), (int) $user['conta_id'], true
+            );
+            $this->jsonResponse(['success' => true, 'level_rule' => $levels]);
+        } catch (\Throwable $error) { $this->jsonResponse(['success' => false, 'message' => $error->getMessage()], 422); }
+    }
+
     public function changeClassCertificateRule(): void
     {
         $user = $this->assertAdminAccess();
@@ -2385,6 +2404,11 @@ class AdminController extends Controller
     {
         if ($sectionName === 'turmas-professor' && !$this->canManageUserRoles($user)) {
             throw new \RuntimeException('Esta área é exclusiva do Admin e Admin Master.');
+        }
+        if ($sectionName === 'turmas-nivel') {
+            $_SESSION['class_levels_csrf'] ??= bin2hex(random_bytes(32));
+            return ['sectionName' => $sectionName, 'professorView' => false,
+                'levelClasses' => (new \App\Services\ClassLevelService())->listClasses()];
         }
         if ($sectionName === 'turmas-atestados') {
             $_SESSION['class_certificate_rule_csrf'] ??= bin2hex(random_bytes(32));

@@ -376,6 +376,23 @@
                 return '';
             }
 
+            function appendClassPeriods($card, courseClass) {
+                function format(value, includeTime) {
+                    const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/);
+                    if (!match || match[1] === '0000' || match[2] === '00' || match[3] === '00') return 'Não informado';
+                    return match[3] + '/' + match[2] + '/' + match[1] + (includeTime && match[4] ? ' às ' + match[4] + ':' + match[5] : '');
+                }
+                const $periods = $('<div>', { class: 'home-course-class-periods', 'aria-label': 'Cronograma da turma' });
+                [
+                    ['Matrículas', courseClass.matriculas_inicio || courseClass.cronograma_matriculas_inicio, courseClass.matriculas_fim || courseClass.cronograma_matriculas_fim, true],
+                    ['Aulas', courseClass.aulas_inicio, courseClass.aulas_fim, false]
+                ].forEach(function (period) {
+                    $periods.append($('<p>').append($('<strong>', { text: period[0] + ': ' }))
+                        .append(document.createTextNode('Início: ' + format(period[1], period[3]) + ' · Fim: ' + format(period[2], period[3]))));
+                });
+                $card.append($periods);
+            }
+
             function classAgeCriterionText(courseClass) {
                 const mode = String(courseClass.criterio_faixa_etaria || 'idade_exata');
                 if (mode === 'ano_nascimento') {
@@ -637,6 +654,7 @@
                             .on('click', function () { App.core.abrirPopup('info', scheduleMessage); }));
                     }
                     $card.append($actions);
+                    appendClassPeriods($card, courseClass);
                     $content.append($card);
                 });
             }
@@ -890,10 +908,12 @@
                     const scheduleMessage = classEnrollmentScheduleMessage(courseClass);
                     const dateText = scheduleMessage || ((courseClass.cpf_periodo_inicial ? 'As inscrições iniciais 2026 de validação do novo sistema para esta turma acontecem de ' : 'As inscrições para esta turma acontecem de ') + courseClass.cpf_inscricao_inicio_descricao + ' a ' + courseClass.cpf_inscricao_fim_descricao + '.');
                     $card.append($('<div>', { class: 'home-cpf-calendar', text: dateText }));
-                    $card.append($('<p>', { class: 'home-cpf-seats' }).append($('<strong>', { text: 'Vagas disponíveis: ' + Number(courseClass.cpf_vagas_disponiveis || 0) })).append(document.createTextNode(' · Fila de espera: ' + Number(courseClass.cpf_vagas_espera_disponiveis || 0))));
-                    $card.append($('<small>', { text: 'Quantidades para a condição selecionada. A disponibilidade será conferida ao confirmar a inscrição.' }));
-                    if (courseClass.cpf_inscricao_aberta) $card.append($('<button>', { type: 'button', class: 'btn btn-primary', text: 'Inscrever-se', 'data-home-cpf-class': String(courseClass.id || '') }));
-                    else $card.append($('<button>', { type: 'button', class: 'btn btn-secondary', text: 'Aguarde a abertura das inscrições', disabled: true }));
+                    appendClassPeriods($card, courseClass);
+                    const $actions = $('<div>', { class: 'home-course-class-actions' });
+                    $actions.append($('<button>', { type: 'button', class: 'btn btn-secondary', text: 'Vagas', 'data-home-course-vacancies': String(courseClass.id || '') }));
+                    if (courseClass.cpf_inscricao_aberta) $actions.append($('<button>', { type: 'button', class: 'btn btn-primary', text: 'Inscrever-se', 'data-home-cpf-class': String(courseClass.id || '') }));
+                    else $actions.append($('<button>', { type: 'button', class: 'btn btn-secondary', text: 'Aguarde a abertura das inscrições', disabled: true }));
+                    $card.append($actions);
                     $content.append($card);
                 });
             }
@@ -965,7 +985,7 @@
             $(document).on('click', '[data-home-cpf-back="1"]', function () { if (cpfFlow.stage === 'details') renderCpfClasses(); else if (cpfFlow.stage === 'classes') renderCpfLocations(); else if (cpfFlow.stage === 'locations') renderCpfStart(); else renderCpfIntroduction(); });
             $(document).on('click', '[data-home-cpf-close="1"]', function () { $('#home-course-cpf-modal').addClass('hidden').attr('aria-hidden', 'true'); });
             $(document).on('click', '#home-course-cpf-modal', function (event) { if (event.target === this) $(this).addClass('hidden').attr('aria-hidden', 'true'); });
-            $(document).on('click', '[data-home-course-detail-close="1"]', function () { $('#home-course-enrollment-modal, #home-course-vacancies-modal').addClass('hidden').attr('aria-hidden', 'true'); $('#home-token-alert-modal').removeClass('hidden').attr('aria-hidden', 'false'); });
+            $(document).on('click', '[data-home-course-detail-close="1"]', function () { if ($(this).closest('#home-course-vacancies-modal').length) { $('#home-course-vacancies-modal').addClass('hidden').attr('aria-hidden', 'true'); return; } $('#home-course-enrollment-modal, #home-course-vacancies-modal').addClass('hidden').attr('aria-hidden', 'true'); $('#home-token-alert-modal').removeClass('hidden').attr('aria-hidden', 'false'); });
             $(document).on('click', '#home-course-enrollment-modal, #home-course-vacancies-modal', function (event) { if (event.target === this) $(this).addClass('hidden').attr('aria-hidden', 'true'); });
             if ($('#home-course-cpf-modal').attr('data-cpf-enrollment-enabled') === '1') {
                 const resumeCpfFlow = new URLSearchParams(window.location.search).get('inscricao_cpf') === 'continuar';

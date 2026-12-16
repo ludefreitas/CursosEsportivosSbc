@@ -34,8 +34,8 @@ class ProfessorController extends Controller
     {
         $user = $this->assertProfessorAccess();
         $sectionName = (string) ($_GET['nome'] ?? 'inicio');
-        if (in_array($sectionName, ['ajuda', 'inscricoes', 'modalidades', 'turmas-criterio-etario', 'turmas-atestados', 'validar-condicoes', 'validar-atestados', 'graficos', 'graficos-agendamento', 'graficos-pessoas'], true)) { $this->assertProfessorMutationAccess(); }
-        if (!in_array($sectionName, ['graficos', 'graficos-agendamento', 'graficos-pessoas', 'ajuda', 'inicio', 'usuarios-pessoas', 'validar-condicoes', 'validar-atestados', 'inscricoes', 'minhas-turmas', 'cronograma-turmas', 'status-turmas', 'agenda', 'modalidades', 'turmas-criterio-etario', 'turmas-atestados'], true)) {
+        if (in_array($sectionName, ['ajuda', 'inscricoes', 'modalidades', 'turmas-criterio-etario', 'turmas-atestados', 'turmas-nivel', 'validar-condicoes', 'validar-atestados', 'graficos', 'graficos-agendamento', 'graficos-pessoas'], true)) { $this->assertProfessorMutationAccess(); }
+        if (!in_array($sectionName, ['graficos', 'graficos-agendamento', 'graficos-pessoas', 'ajuda', 'inicio', 'usuarios-pessoas', 'validar-condicoes', 'validar-atestados', 'inscricoes', 'minhas-turmas', 'cronograma-turmas', 'status-turmas', 'agenda', 'modalidades', 'turmas-criterio-etario', 'turmas-atestados', 'turmas-nivel'], true)) {
             $this->jsonResponse(['success' => false, 'message' => 'A seção não está disponível para professores.'], 403);
             return;
         }
@@ -879,6 +879,25 @@ class ProfessorController extends Controller
     }
 
 
+    public function changeClassLevels(): void
+    {
+        $user = $this->assertProfessorMutationAccess();
+        try {
+            if (empty($_SESSION['class_levels_csrf']) || !is_string($_POST['csrf'] ?? null)
+                || !hash_equals($_SESSION['class_levels_csrf'], $_POST['csrf'])) {
+                throw new \RuntimeException('Sessão inválida. Abra novamente a página de níveis.');
+            }
+            if (!is_string($_POST['niveis'] ?? null) || !is_string($_POST['niveis_anteriores'] ?? null)) {
+                throw new \RuntimeException('Informe os níveis da turma.');
+            }
+            $levels = (new \App\Services\ClassLevelService())->change(
+                (int) ($_POST['turma_id'] ?? 0), json_decode($_POST['niveis'], true, 512, JSON_THROW_ON_ERROR),
+                json_decode($_POST['niveis_anteriores'], true, 512, JSON_THROW_ON_ERROR), (int) $user['conta_id'], false
+            );
+            $this->jsonResponse(['success' => true, 'level_rule' => $levels]);
+        } catch (\Throwable $error) { $this->jsonResponse(['success' => false, 'message' => $error->getMessage()], 422); }
+    }
+
     public function changeClassCertificateRule(): void
     {
         $user = $this->assertProfessorMutationAccess();
@@ -914,6 +933,11 @@ class ProfessorController extends Controller
     private function buildSectionData(string $sectionName, array $user): array
     {
         if ($sectionName === 'ajuda') return ['sectionName' => 'ajuda', 'professorView' => true, 'tutorialHelp' => (new \App\Services\TutorialPageService('professor'))->get()];
+        if ($sectionName === 'turmas-nivel') {
+            $_SESSION['class_levels_csrf'] ??= bin2hex(random_bytes(32));
+            return ['sectionName' => $sectionName, 'professorView' => true,
+                'levelClasses' => (new \App\Services\ClassLevelService())->listClasses((int) $user['conta_id'])];
+        }
         if ($sectionName === 'turmas-atestados') {
             $_SESSION['class_certificate_rule_csrf'] ??= bin2hex(random_bytes(32));
             return ['sectionName'=>$sectionName,'professorView'=>true,'certificateRuleClasses'=>(new \App\Services\ClassCertificateRuleService())->listClasses((int)$user['conta_id'])];

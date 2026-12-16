@@ -1,6 +1,11 @@
 <?php
 $sectionName = (string) ($sectionName ?? 'inicio');
 
+if ($sectionName === 'turmas-nivel') {
+    require ROOT_PATH . '/app/Views/admin/partials/class_levels_panel.php';
+    return;
+}
+
 if ($sectionName === 'turmas-atestados') {
     require ROOT_PATH . '/app/Views/admin/partials/class_certificate_rules_panel.php';
     return;
