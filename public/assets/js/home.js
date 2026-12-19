@@ -633,7 +633,7 @@
                     $content.append($('<div>', { class: 'home-course-flow-state' }).append($('<p>', { text: 'Não há turmas abertas para esta modalidade neste local.' })));
                     return;
                 }
-                classes.forEach(function (courseClass) {
+                classes.slice().sort((a, b) => Number(b.vagas_disponiveis || 0) - Number(a.vagas_disponiveis || 0)).forEach(function (courseClass) {
                     classesById[String(courseClass.id)] = courseClass;
                     const $card = $('<article>', { class: 'home-course-class-card' });
                     const seasonLabel = classSeasonLabel(courseClass);
@@ -895,7 +895,7 @@
                 const classes = (cpfFlow.options.classes || []).filter(function (item) { return String(item.local_treino_id) === cpfFlow.locationId; });
                 const $content = $('#home-course-cpf-content').empty();
                 $content.append($('<div>', { class: 'home-cpf-upcoming-notice', text: 'Consulte também as turmas com inscrições futuras. A consulta não reserva vaga. Datas e horários de Brasília.' }));
-                classes.forEach(function (courseClass) {
+                classes.sort((a, b) => Number(b.cpf_vagas_disponiveis || 0) - Number(a.cpf_vagas_disponiveis || 0)).forEach(function (courseClass) {
                     const $card = $('<article>', { class: 'home-course-class-card' }).toggleClass('home-cpf-upcoming-card', !courseClass.cpf_inscricao_aberta);
                     $card.append($('<span>', { class: 'home-cpf-status' + (courseClass.cpf_inscricao_aberta ? '' : ' is-upcoming'), text: courseClass.cpf_inscricao_aberta ? 'Inscrições abertas' : 'Inscrições em breve' }));
                     $card.append($('<h4>', { text: String(courseClass.modalidade_nome || 'Modalidade') + ' - ' + String(courseClass.temporada_nome || '') }));

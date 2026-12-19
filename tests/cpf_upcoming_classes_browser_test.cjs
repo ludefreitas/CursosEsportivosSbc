@@ -48,6 +48,21 @@ const {chromium}=require('C:/Users/Aberto/.cache/codex-runtimes/codex-primary-ru
   await logged.getByRole('button',{name:'Vagas',exact:true}).click();await vacancy.waitFor({state:'visible'});await vacancy.getByRole('button',{name:'Fechar',exact:true}).click();
   await page.evaluate(()=>{renderClasses([{...exampleClass,matriculas_inicio:null,matriculas_fim:null,aulas_inicio:null,aulas_fim:null}]);});
   assert.equal((await logged.locator('.home-course-class-periods').innerText()).match(/Não informado/g).length,4);
+  const order = await page.evaluate(() => {
+   const classes = [
+    {...exampleClass, id: 7, vagas_disponiveis: 0, cpf_vagas_disponiveis: 10},
+    {...exampleClass, id: 8, vagas_disponiveis: 12, cpf_vagas_disponiveis: 0},
+    {...exampleClass, id: 9, vagas_disponiveis: 4, cpf_vagas_disponiveis: 3},
+    {...exampleClass, id: 10, vagas_disponiveis: 4, cpf_vagas_disponiveis: 3}
+   ];
+   renderClasses(classes);
+   cpfFlow.options.classes = classes;
+   renderCpfClasses();
+   const ids = selector => $(selector).find('[data-home-course-vacancies]').map((_, button) => button.dataset.homeCourseVacancies).get();
+   return { logged: ids('#home-location-classes-content'), cpf: ids('#home-course-cpf-content') };
+  });
+  assert.deepEqual(order.logged, ['8', '9', '10', '7']);
+  assert.deepEqual(order.cpf, ['7', '9', '10', '8']);
   await page.setViewportSize({width:390,height:844});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   assert.deepEqual(errors,[]);
   console.log('OK: botão Vagas nos dois fluxos, consulta sem perder etapa CPF, datas do cronograma abaixo das inscrições, dados ausentes e celular.');
